@@ -49,6 +49,18 @@ export const BUILTINS: BuiltinDef[] = [
       ],
     },
   },
+  {
+    // BL-126 Read aloud: which voice reads the note (empty = English)
+    key: "language",
+    name: "Language",
+    type: "select",
+    config: {
+      options: [
+        { id: "en", name: "English", color: "blue" },
+        { id: "es", name: "Spanish", color: "orange" },
+      ],
+    },
+  },
   { key: "tags", name: "Tags", type: "tags" },
   { key: "favorite", name: "Favorite", type: "checkbox" },
   { key: "review_on", name: "Review on", type: "date" },

@@ -37,6 +37,7 @@ export function Toolbar({
   hideEmpty,
   setHideEmpty,
   showLayouts = true,
+  extra,
 }: {
   view: ViewState;
   setView: Dispatch<SetStateAction<ViewState>>;
@@ -56,6 +57,8 @@ export function Toolbar({
   setHideEmpty: (on: boolean) => void;
   /** The Table / List / Gallery / Board switch. Off when the saved views (tabs) are on: each view has its layout. */
   showLayouts?: boolean;
+  /** More buttons after Properties (BL-126: 🔊 Play this view). */
+  extra?: React.ReactNode;
 }) {
   const env = useDb();
   const [menu, setMenu] = useState<{ kind: "add" | "advanced" | "sort" | "props"; rect: Rect } | null>(null);
@@ -125,6 +128,7 @@ export function Toolbar({
         <ToolButton onClick={open("props")} title="Show, hide and order properties">
           Properties
         </ToolButton>
+        {extra}
         {kindPropId && (
           <ToolButton
             on={hiding}

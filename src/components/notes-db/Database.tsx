@@ -6,6 +6,7 @@
 // (layout, search, filters, sorts, columns, widths) is remembered in this browser only. The data is
 // loaded again when the window gets the focus back, after a note is created ("notes-db-changed") and
 // when the page's server data changes — never with a full page reload.
+import PlayViewButton from "@/components/read-aloud/PlayViewButton";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { loadNotesDatabase, reorderProperties } from "@/app/notes-db-actions";
 import { createNoteView, deleteNoteView, listNoteViews, reorderNoteViews, saveNoteView } from "@/app/note-view-actions";
@@ -659,6 +660,7 @@ export default function Database({ data }: { data: DbData }) {
             hideEmpty={extras.hideEmpty}
             setHideEmpty={setHideEmpty}
             showLayouts={!savedViews}
+            extra={<PlayViewButton notes={shown} />}
           />
           <BulkProvider notes={notes} tags={tags}>
             <NoteSelection notes={exportNotes}>

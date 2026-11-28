@@ -7,6 +7,7 @@ import { liveTagLinks } from "@/lib/tags";
 import ConnectBotButton from "@/components/ConnectBotButton";
 import ReminderSettings from "@/components/ReminderSettings";
 import WritingSettings from "@/components/WritingSettings";
+import ReadAloudSettings from "@/components/read-aloud/ReadAloudSettings";
 import AiUsageSection from "@/components/AiUsageSection";
 import AlarmKeyCard from "@/components/AlarmKeyCard";
 import ClipKeyCard from "@/components/ClipKeyCard";
@@ -29,7 +30,7 @@ const TABS = [
   { id: "appearance", label: "Appearance" },
   { id: "telegram", label: "Telegram" },
   { id: "ai", label: "AI" },
-  { id: "writing", label: "Writing" },
+  { id: "writing", label: "Writing & voice" },
   { id: "alarms", label: "Phone alarms" },
   { id: "data", label: "Data" },
 ] as const;
@@ -186,6 +187,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
           <WritingSettings />
         </section>
+        <ReadAloudSettings />
         </div>
         <div hidden={tab !== "ai"} className="space-y-6">
         <section id="ai-usage" className="space-y-3 card p-5">

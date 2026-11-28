@@ -1,4 +1,12 @@
-BL-123 Events page: Upcoming / Past tabs, Overdue payments, Past with Load more (90 days per page). Calendar unchanged. New test:events-tabs.
+BL-126 Read aloud: notes read with natural voices (Kokoro English, Piper Spanish, or Edge Natural live)
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01KLS7nMfCHVUgCQxcS1xZ7U
+- 🔊 on every note: read the note (continues where you stopped), from the cursor, the selection, add to queue, switch language
+- Language property (English default, Spanish); hint when a note looks Spanish
+- Audio made on the PC one sentence at a time, saved as MP3 in the private tts-audio bucket, played on any device (phone locked too); the phone uses its own voice until the PC makes the audio
+- Mini player across the app: play/pause, sentence back/next, speed, queue, download MP3; ▶ Play on a notes view
+- Locked reader while a note is read: current sentence highlighted, tap to jump, Edit pauses and unlocks, Resume remakes only changed sentences
+- Edge bug guard, 30-day clean-up of unplayed audio, Settings → Writing & voice
+- Migrations 0081_read_aloud, 0082_tts_wav (applied). New test:read-aloud
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01KLS7nMoNAAjqDsPVuKMNXf

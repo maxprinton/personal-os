@@ -19,6 +19,11 @@ import PagePicker, { PageIcon } from "@/components/editor/PagePicker";
 import { MenuItem, MenuLabel, Popover } from "@/components/editor/ui";
 import { requestUi } from "@/lib/editor/ui-events";
 import type { AiMode } from "@/lib/ai-notes";
+import ReadAloudButton from "@/components/read-aloud/ReadAloudButton";
+import ReaderView from "@/components/read-aloud/ReaderView";
+import LanguageHint from "@/components/read-aloud/LanguageHint";
+import { useIsReading } from "@/components/read-aloud/useReadAloud";
+import type { ReadLang } from "@/lib/tts/extract";
 
 type Status = "idle" | "saving" | "saved" | "error";
 type Rect = { left: number; top: number; bottom: number; right?: number };
@@ -42,6 +47,7 @@ export default function NoteEditor({
   belowTitle,
   banner,
   whenEmpty,
+  readAloud,
 }: {
   id: string;
   title: string;
@@ -59,6 +65,8 @@ export default function NoteEditor({
   banner?: ReactNode;
   /** Shown while the note has no text yet (e.g. "Start with a template"). */
   whenEmpty?: ReactNode;
+  /** BL-126: the note's Language (which voice reads it) and the id of the Language property. */
+  readAloud?: { lang: ReadLang; langPropId: string | null };
 }) {
   const router = useRouter();
   const [t, setT] = useState(title === "Untitled" ? "" : title);
@@ -269,6 +277,8 @@ export default function NoteEditor({
   };
 
   const locked = !!page.locked;
+  // BL-126: while this note is read aloud, it shows the locked reader (Edit in the reader unlocks it)
+  const reading = useIsReading(id);
 
   // 📋 Paste the cover from the clipboard in one click (button, or a click on the cover itself)
   const [pasting, setPasting] = useState(false);
@@ -358,6 +368,7 @@ export default function NoteEditor({
             ✨ <span className="hidden sm:inline">AI</span>
           </button>
         )}
+        <ReadAloudButton noteId={id} title={t || "Untitled"} lang={readAloud?.lang ?? "en"} langPropId={readAloud?.langPropId ?? null} editor={editor} />
         {actions}
         <button type="button" className="n-icon-btn border-0 text-lg leading-none" title="Style, export, and more" onClick={(e) => setPop({ kind: "menu", rect: rectOf(e) })}>
           ⋯
@@ -443,7 +454,7 @@ export default function NoteEditor({
             ref={titleRef}
             rows={1}
             value={t}
-            readOnly={locked}
+            readOnly={locked || reading}
             onChange={(e) => {
               const v = e.target.value.replace(/\n/g, " ");
               setT(v);
@@ -466,9 +477,11 @@ export default function NoteEditor({
             </button>
           )}
           {belowTitle}
+          {readAloud && <LanguageHint noteId={id} lang={readAloud.lang} langPropId={readAloud.langPropId} content={content} dismissed={!!page.ttsHintOff} />}
         </div>
 
-        <div className="pt-1 pb-24">
+        {reading && <ReaderView />}
+        <div className={reading ? "hidden" : "pt-1 pb-24"}>
           {empty && !locked && whenEmpty}
           <RichEditor
             value={editorValue}

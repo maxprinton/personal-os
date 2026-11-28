@@ -9,6 +9,7 @@ import { toggleTheme, useSystemThemeSync } from "@/components/ui/ThemeToggle";
 import SearchPalette from "@/components/search/SearchPalette";
 import { useAddonFavorites } from "@/components/addons/useFavorites";
 import { ADDONS } from "@/lib/addons/registry";
+import MiniPlayer from "@/components/read-aloud/MiniPlayer";
 
 const BARE = ["/login", "/reset-password", "/auth"];
 
@@ -64,7 +65,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
       <TopBar pathname={pathname} favorites={favorites} calOpen={calOpen && showPanel} onToggleCalendar={toggleCal} />
-      <div className="min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
+      <div className="min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+        {children}
+        <MiniPlayer />
+      </div>
       {showPanel && <CalendarPanel open={calOpen} onToggle={toggleCal} />}
       <MobileTabs pathname={pathname} favorites={favorites} />
       <SearchPalette />

@@ -18,7 +18,7 @@ ok("spellcheck off in the note", spellAllowed({}, "notes", { spellcheck: false }
 ok("AI needs spellcheck on", aiAllowed({}, "notes", { aiCorrect: true, spellcheck: false }) === false);
 ok("two notes are independent", aiAllowed({}, "notes", { aiCorrect: true }) && !aiAllowed({}, "notes", {}));
 ok("cleanPatch ignores note keys", Object.keys(cleanPatch({ aiCorrect: true, spellcheck: false })).length === 0);
-ok("savePageSettings keeps both keys", /"aiCorrect", "spellcheck"\]/.test(src("app/note-actions.ts")));
+ok("savePageSettings keeps both keys", /"aiCorrect", "spellcheck"[,\]]/.test(src("app/note-actions.ts")));
 const plugin = src("lib/editor/writing.ts");
 ok("automatic AI checks need aiEnabled", /!cached\.length && storage\.aiEnabled && aiOn/.test(plugin));
 ok("queued AI jobs need aiEnabled", /!storage\.aiEnabled \|\| !aiOn/.test(plugin));

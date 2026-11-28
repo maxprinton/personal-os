@@ -80,9 +80,11 @@ export type PageSettings = {
   /** BL-104: AI correction in this note (off until turned on) and the spellcheck (on until turned off). */
   aiCorrect?: boolean | null;
   spellcheck?: boolean | null;
+  /** BL-126: "Keep English" on the "this note looks Spanish" hint. */
+  ttsHintOff?: boolean | null;
 };
 
-const SETTING_KEYS: (keyof PageSettings)[] = ["icon", "cover", "coverY", "coverPrompt", "font", "small", "full", "locked", "toc", "spellIgnore", "aiCorrect", "spellcheck"];
+const SETTING_KEYS: (keyof PageSettings)[] = ["icon", "cover", "coverY", "coverPrompt", "font", "small", "full", "locked", "toc", "spellIgnore", "aiCorrect", "spellcheck", "ttsHintOff"];
 
 /** Changes the page's icon, cover, font, width… (only the keys sent). */
 export async function savePageSettings(id: string, patch: PageSettings): Promise<{ ok?: boolean; error?: string; page?: PageSettings }> {
