@@ -34,6 +34,7 @@ import { COVERS, coverStyle } from "@/lib/covers";
 
 import { showAiUsage } from "@/lib/ai-usage-client";
 import { coverBg } from "@/lib/cover-art";
+import { setBannerFromText } from "@/app/banner-actions";
 export default function NoteEditor({
   id,
   title,
@@ -312,6 +313,34 @@ export default function NoteEditor({
     }
   }
 
+  // 🖼 Banner from the note's first image (BL-129). Chosen on purpose here, so it replaces any cover (with Undo).
+  const [fromText, setFromText] = useState(false);
+  async function coverFromText() {
+    if (fromText || locked) return;
+    setFromText(true);
+    try {
+      const r = await setBannerFromText(id, { force: true, save: false });
+      if (r.status !== "set" || !r.url) {
+        const why = r.status === "none" ? "No usable image in this note (icons and logos are skipped)." : r.status === "skipped" ? "Only regular notes get a banner." : r.error || "Couldn't load the note's images.";
+        return flashCover(why, { error: true });
+      }
+      const prev = { cover: page.cover ?? null, coverY: page.coverY ?? 50 };
+      setCoverY(50);
+      await setting({ cover: r.url, coverY: 50 });
+      flashCover("Banner set from the first image", {
+        undo: () => {
+          setCoverY(prev.coverY);
+          void setting({ cover: prev.cover, coverY: prev.coverY });
+          setCoverToast(null);
+        },
+      });
+    } catch {
+      flashCover("Couldn't set the banner.", { error: true });
+    } finally {
+      setFromText(false);
+    }
+  }
+
   /** ✨ from the top bar or the ⋯ menu: summary goes at the top, "Ask AI" writes at the end of the page. */
   function openAi(mode: AiMode, rect?: Rect) {
     setPop(null);
@@ -403,6 +432,9 @@ export default function NoteEditor({
                   <button type="button" disabled={pasting} onClick={() => void pasteCover()}>
                     {pasting ? "Pasting…" : "📋 Paste"}
                   </button>
+                  <button type="button" disabled={fromText} onClick={() => void coverFromText()} title="Use the first real image in this note as the banner">
+                    {fromText ? "Looking…" : "🖼 First image"}
+                  </button>
                   <button type="button" onClick={(e) => setPop({ kind: "cover", rect: rectOf(e) })}>
                     Change cover
                   </button>
@@ -446,6 +478,11 @@ export default function NoteEditor({
               {!page.cover && (
                 <button type="button" disabled={pasting} onClick={() => void pasteCover()} title="Use the image in your clipboard as the cover">
                   {pasting ? "Pasting…" : "📋 Paste cover"}
+                </button>
+              )}
+              {!page.cover && (
+                <button type="button" disabled={fromText} onClick={() => void coverFromText()} title="Use the first real image in this note as the banner">
+                  {fromText ? "Looking…" : "🖼 From first image"}
                 </button>
               )}
             </div>

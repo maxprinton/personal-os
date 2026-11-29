@@ -99,6 +99,8 @@
 .np-row-btn.is-danger:hover { color: var(--n-red); }
 .np-icon { width: 20px; display: inline-grid; place-items: center; flex-shrink: 0; color: var(--n-muted); font-size: 14px; }
 .np-tiny-btn { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 4px; color: var(--n-muted); font-size: 13px; flex-shrink: 0; }
+.np-banner-thumb { display: inline-block; width: 64px; height: 26px; border-radius: 5px; background-size: cover; background-position: center; vertical-align: middle; flex-shrink: 0; box-shadow: inset 0 0 0 1px var(--n-hover-strong); }
+.np-banner-thumb.is-plain { width: 26px; }
 .np-tiny-btn:hover { background: var(--n-hover-strong); color: var(--fg); }
 .np-quick { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 2px; }
 .np-quick button { border: 1px solid var(--n-divider); border-radius: 6px; padding: 2px 8px; font-size: 13px; }

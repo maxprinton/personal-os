@@ -30,12 +30,13 @@ export type PropType =
   | "backlinks"
   // built-in specials
   | "tags" // multi-select backed by the shared #tags (entity_tags)
-  | "ai_summary"; // one line written by the AI when you press ✨ (stored in props)
+  | "ai_summary" // one line written by the AI when you press ✨ (stored in props)
+  | "banner"; // the note's cover as a thumbnail + "From first image" (read only, from page.cover; BL-129)
 
 /** Types offered in "+ Add a property" (the rest are built-in only). */
 export const CREATABLE_TYPES: PropType[] = ["text", "number", "select", "multi_select", "status", "date", "checkbox", "files", "url", "email", "phone", "relation", "rollup", "unique_id"];
 /** Types whose value can't be edited by hand. */
-export const READONLY_TYPES: PropType[] = ["rollup", "unique_id", "created_time", "last_edited_time", "kind", "block", "portfolio", "word_count", "open_todos", "backlinks"];
+export const READONLY_TYPES: PropType[] = ["rollup", "unique_id", "created_time", "last_edited_time", "kind", "block", "portfolio", "word_count", "open_todos", "backlinks", "banner"];
 
 export const TYPE_LABEL: Record<PropType, string> = {
   text: "Text",
@@ -62,6 +63,7 @@ export const TYPE_LABEL: Record<PropType, string> = {
   backlinks: "Backlinks",
   tags: "Tags",
   ai_summary: "AI summary",
+  banner: "Banner",
 };
 
 export const TYPE_ICON: Record<PropType, string> = {
@@ -89,6 +91,7 @@ export const TYPE_ICON: Record<PropType, string> = {
   backlinks: "↙",
   tags: "#",
   ai_summary: "✨",
+  banner: "🖼",
 };
 
 export type StatusGroup = "todo" | "in_progress" | "done";

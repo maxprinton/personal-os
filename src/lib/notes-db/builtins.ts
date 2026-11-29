@@ -74,6 +74,7 @@ export const BUILTINS: BuiltinDef[] = [
   { key: "open_todos", name: "Open to-dos", type: "open_todos" },
   { key: "word_count", name: "Words", type: "word_count", hidden: true },
   { key: "ai_summary", name: "AI summary", type: "ai_summary" },
+  { key: "banner", name: "Banner", type: "banner" },
   { key: "kind", name: "Kind", type: "kind", hidden: true },
   { key: "block", name: "Block", type: "block" },
   { key: "portfolio", name: "Portfolio", type: "portfolio", hidden: true },

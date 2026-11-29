@@ -8,6 +8,7 @@ import { getLiveNote } from "@/lib/note-export/live";
 import type { ExportNote } from "@/lib/note-export/model";
 import SummarizeNotes from "@/components/SummarizeNotes";
 import CoverArtButton from "@/components/CoverArt";
+import BannerFromTextButton from "@/components/BannerFromText";
 import { isStaleBuildError, reloadOnce } from "@/lib/recover";
 
 type Lib = typeof import("@/lib/note-export");
@@ -461,6 +462,7 @@ export function NotesExportBar({ extra }: { extra?: (ids: string[]) => ReactNode
       )}
       <div className="ml-auto flex items-center gap-2">
         {extra && n > 0 && extra([...ctx.selected])}
+        <BannerFromTextButton getIds={() => [...ctx.selected]} count={n} />
         <CoverArtButton getIds={() => [...ctx.selected]} count={n} />
         {ctx.loading && n > 0 ? (
           <span className="text-xs text-muted" role="status">

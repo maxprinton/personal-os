@@ -17,6 +17,9 @@ import { useRouter } from "next/navigation";
 import { addOption, setNoteValue, updateOption } from "@/app/notes-db-actions";
 import { deleteTagByName, mergeTag, updateTag } from "@/app/notes-tags-actions";
 import { summarizeNote } from "@/app/notes-ai-actions";
+import { setBannerFromText } from "@/app/banner-actions";
+import { coverStyle } from "@/lib/covers";
+import { isReplaceableCover } from "@/lib/cover-art";
 import { isBuiltinRelation } from "@/lib/notes-db/builtins";
 import { displayText, formatDate, formatNumber, rawValue } from "@/lib/notes-db/values";
 import { READONLY_TYPES, optionById, type DateValue, type DbNote, type FileValue, type NoteProperty, type PropValue, type RelatedItem, type RelationTarget, type SelectOption } from "@/lib/notes-db/types";
@@ -73,6 +76,8 @@ export default function PropertyValue({ note: noteIn, prop: propIn, properties, 
   const [inline, setInline] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiErr, setAiErr] = useState<string | null>(null);
+  const [bannerBusy, setBannerBusy] = useState(false);
+  const [bannerErr, setBannerErr] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef(note);
   latest.current = note;
@@ -253,6 +258,27 @@ export default function PropertyValue({ note: noteIn, prop: propIn, properties, 
     }
   };
 
+  // 🖼 Banner from the note's first image (BL-129): saved as the cover right away
+  const pickBanner = async () => {
+    if (bannerBusy) return;
+    setBannerBusy(true);
+    setBannerErr(null);
+    try {
+      const r = await setBannerFromText(note.id, { save: true });
+      if (r.status === "set" && r.url) {
+        const n = latest.current;
+        apply({ ...n, cover: r.url });
+      } else if (r.status === "none") setBannerErr("No usable image in this note.");
+      else if (r.status === "kept") setBannerErr("It already has a picture.");
+      else if (r.status === "skipped") setBannerErr("Only regular notes get a banner.");
+      else setBannerErr(r.error || "Couldn't load its images.");
+    } catch (e) {
+      setBannerErr(errorText(e, "Couldn't set the banner."));
+    } finally {
+      setBannerBusy(false);
+    }
+  };
+
   // ---- opening an editor ----
   const summaryPopover = type === "ai_summary" && variant === "cell";
   const noEditor = type === "checkbox" || (type === "ai_summary" && !summaryPopover);
@@ -422,6 +448,32 @@ export default function PropertyValue({ note: noteIn, prop: propIn, properties, 
               </button>
             )}
             {aiErr && <span className="np-err">{aiErr}</span>}
+          </>
+        );
+      }
+      case "banner": {
+        const c = note.cover ?? null;
+        const canRun = !readOnly && !isCard && note.kind !== "block" && isReplaceableCover(c);
+        const pic = c && !isReplaceableCover(c);
+        return (
+          <>
+            {c ? <span className={`np-banner-thumb ${pic ? "" : "is-plain"}`} style={coverStyle(c)} title={pic ? "Banner" : "Color cover (can be replaced)"} aria-label="Banner" /> : !canRun ? empty : null}
+            {canRun && (
+              <button
+                type="button"
+                className="np-props-btn"
+                style={{ minHeight: 22, padding: "0 8px", ...(c ? {} : { marginLeft: -8 }) }}
+                disabled={bannerBusy}
+                title="Use the first real image in the note's text as its banner"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void pickBanner();
+                }}
+              >
+                {bannerBusy ? "Looking…" : "🖼 From first image"}
+              </button>
+            )}
+            {bannerErr && <span className="np-err">{bannerErr}</span>}
           </>
         );
       }

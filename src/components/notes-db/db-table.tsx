@@ -19,6 +19,7 @@ import { TYPE_ICON, type DbNote, type NoteProperty, type PropType, type SortRule
 const DEFAULT_W: Partial<Record<PropType, number>> = {
   text: 220,
   ai_summary: 260,
+  banner: 150,
   number: 120,
   word_count: 100,
   open_todos: 110,

@@ -32,6 +32,8 @@ export function rawValue(note: DbNote, prop: NoteProperty, properties: NotePrope
       return note.openTodos;
     case "backlinks":
       return note.backlinks;
+    case "banner":
+      return note.cover || null;
     case "ai_summary": {
       const v = note.values[prop.id] as { text?: string } | null | undefined;
       return v?.text ?? null;
