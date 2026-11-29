@@ -346,5 +346,31 @@ test("BL-124: bills due this month: unpaid, this month only (overdue included), 
   assert.deepEqual(b, { total: 28.99, count: 2 });
 });
 
+// ---- Saving starts later than the budget (migration 0084, 29 Nov 2026) ----
+test("0084: work pay before the saving day sets nothing aside; from that day, 20%", () => {
+  const dec = tx("income", 100, "2026-12-10", GIGS);
+  const jan = tx("income", 100, "2027-01-05", GIGS);
+  const r = v2([dec, jan], { savingsFrom: "2027-01-01" }, {}, [], "2027-01-10");
+  assert.equal(r.saved, 20);
+  assert.equal(r.spendingMoney, 180);
+  assert.equal(r.income, 200);
+  assert.match(r.math.savings, /20% of \$100 income, saving starts 2027-01-01/);
+});
+
+test("0084: before the saving day, the whole work pay is Spending money", () => {
+  const r = v2([tx("income", 145, "2026-12-03", GIGS)], { savingsFrom: "2027-01-01" }, {}, [], "2026-12-05");
+  assert.equal(r.saved, 0);
+  assert.equal(r.spendingMoney, 145);
+  assert.match(r.math.savings, /saving starts 2027-01-01/);
+});
+
+test("0084: no saving day (or one before the start) works as before", () => {
+  const a = v2([tx("income", 93, "2026-12-05", GIGS)], { savingsFrom: null });
+  const b = v2([tx("income", 93, "2026-12-05", GIGS)], { savingsFrom: "2026-11-01" });
+  assert.equal(a.saved, 18.6);
+  assert.equal(b.saved, 18.6);
+  assert.doesNotMatch(b.math.savings, /saving starts/);
+});
+
 console.log(`${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

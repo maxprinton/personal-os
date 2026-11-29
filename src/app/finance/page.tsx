@@ -7,8 +7,9 @@ import {
   formatUSD,
   inRange,
   monthRange,
+  realPosition,
+  realTotals,
   spendingByCategory,
-  totals,
 } from "@/lib/money";
 import { formatDateLong, localNow, utcToLocal } from "@/lib/time";
 import {
@@ -153,8 +154,13 @@ export default async function FinancePage() {
     .map((i) => ({ id: i.id, name: i.name, price: i.price, kind: i.kind }));
 
   const month = monthRange(today);
-  const monthTxns = txns.filter((t) => inRange(t, month));
-  const sums = totals(monthTxns);
+  // Option A (29 Nov 2026): the month's cards and spending lists leave balance adjustments out (like Charts);
+  // what was found or lost shows on its own line under the cards
+  const adjustmentIds = categories.filter((c) => c.name.trim().toLowerCase() === "adjustment").map((c) => c.id);
+  const adjSet = new Set(adjustmentIds);
+  const monthAll = txns.filter((t) => inRange(t, month));
+  const sums = realTotals(monthAll, adjSet);
+  const monthTxns = monthAll.filter((t) => !(t.category_id !== null && adjSet.has(t.category_id)));
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const expenseCats = categories.filter((c) => c.kind === "expense");
   const balances = accounts.map((a) => ({ account: a, ...accountBalance(a.id, snapshots, txns, transfers) }));
@@ -181,7 +187,10 @@ export default async function FinancePage() {
   const staleAccounts = balances
     .filter((b) => !b.snapshotAt || utcToLocal(b.snapshotAt, timezone).date < addDays(today, -3))
     .map((b) => b.account.name);
-  const adjustmentIds = categories.filter((c) => c.name.trim().toLowerCase() === "adjustment").map((c) => c.id);
+  // Debts still owed (BL-124 list) and the real position: all accounts minus those debts
+  const debtsLeft = budgetState.kind === "ready" && budgetState.debts ? budgetState.debts.reduce((n, d) => n + d.left, 0) : 0;
+  const debtCount = budgetState.kind === "ready" && budgetState.debts ? budgetState.debts.filter((d) => d.left > 0).length : 0;
+  const position = realPosition(netWorth, debtsLeft);
   const debtCat = categories.find((c) => c.kind === "expense" && c.name.trim().toLowerCase() === "debt payback");
   const debtEnvelope = debtCat ? categoryBudgets.find((b) => b.mode === "set_aside" && b.categoryIds.includes(debtCat.id)) : undefined;
   const accountNameById = new Map(accounts.map((a) => [a.id, a.name]));
@@ -212,18 +221,38 @@ export default async function FinancePage() {
           <p className="mt-2 text-muted">Log what you can. A balance update fixes the rest.</p>
         </div>
 
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            { label: `${monthName} income`, value: sums.income, cls: "text-success", strong: false },
-            { label: `${monthName} spent`, value: sums.expense, cls: "text-danger", strong: false },
-            { label: "Net this month", value: sums.net, cls: sums.net >= 0 ? "text-success" : "text-danger", strong: false },
-            { label: "All accounts", value: netWorth, cls: "", strong: true },
-          ].map((c) => (
-            <div key={c.label} className={`rounded-2xl px-5 py-4 ${c.strong ? "bg-fg text-app" : "bg-subtle"}`}>
-              <p className={`text-sm ${c.strong ? "opacity-70" : "text-muted"}`}>{c.label}</p>
-              <p className={`font-display text-3xl font-bold tabular-nums tracking-tight ${c.cls}`}>{formatUSD(c.value)}</p>
-            </div>
-          ))}
+        <section className="space-y-2">
+          <div className={`grid grid-cols-2 gap-3 ${debtsLeft > 0 ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-4"}`}>
+            {[
+              { label: `${monthName} income`, value: sums.income, cls: "text-success", strong: false, note: "", wide: false },
+              { label: `${monthName} spent`, value: sums.expense, cls: "text-danger", strong: false, note: "", wide: false },
+              { label: "Net this month", value: sums.net, cls: sums.net >= 0 ? "text-success" : "text-danger", strong: false, note: "", wide: false },
+              { label: "All accounts", value: netWorth, cls: "", strong: debtsLeft <= 0, note: "", wide: false },
+              ...(debtsLeft > 0
+                ? [
+                    {
+                      label: "Real position",
+                      value: position,
+                      cls: position < 0 ? "text-danger" : "",
+                      strong: true,
+                      note: `${formatUSD(netWorth)} in accounts − ${formatUSD(debtsLeft)} owed (${debtCount} debt${debtCount === 1 ? "" : "s"})`,
+                      wide: true,
+                    },
+                  ]
+                : []),
+            ].map((c) => (
+              <div key={c.label} className={`rounded-2xl px-5 py-4 ${c.strong ? "bg-fg text-app" : "bg-subtle"} ${c.wide ? "col-span-2 sm:col-span-3 lg:col-span-1" : ""}`}>
+                <p className={`text-sm ${c.strong ? "opacity-70" : "text-muted"}`}>{c.label}</p>
+                <p className={`font-display text-3xl font-bold tabular-nums tracking-tight ${c.strong && c.cls !== "text-danger" ? "" : c.cls}`}>{formatUSD(c.value)}</p>
+                {c.note && <p className={`mt-1 text-xs ${c.strong ? "opacity-70" : "text-muted"}`}>{c.note}</p>}
+              </div>
+            ))}
+          </div>
+          {(sums.found > 0 || sums.lost > 0) && (
+            <p className="text-xs text-muted">
+              Balance adjustments this month, not counted above: found {formatUSD(sums.found)} · lost {formatUSD(sums.lost)}
+            </p>
+          )}
         </section>
 
         {monthSummary && (
