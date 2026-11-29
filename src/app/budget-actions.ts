@@ -39,11 +39,13 @@ export type SetupInput = {
   savings_account_id?: string;
   plan_income?: string;
   cushion_target?: string;
+  /** Migration 0084: the day saving starts. "" = from the start date. */
+  savings_from?: string;
 };
 
 const MISSING_V2 = "This needs migration 0079 (MIGRACION-0079-budget-v2.sql).";
 const isMissingV2 = (e: { code?: string; message?: string } | null | undefined) =>
-  !!e && (e.code === "42P01" || e.code === "42703" || e.code === "PGRST204" || e.code === "PGRST205" || /savings_account_id|plan_income|cushion_target|debts|budget_corrections|debt_id/.test(e.message ?? ""));
+  !!e && (e.code === "42P01" || e.code === "42703" || e.code === "PGRST204" || e.code === "PGRST205" || /savings_account_id|plan_income|cushion_target|savings_from|debts|budget_corrections|debt_id/.test(e.message ?? ""));
 
 export async function saveBudgetSetup(input: SetupInput): Promise<BudgetResult> {
   try {
@@ -97,6 +99,11 @@ export async function saveBudgetSetup(input: SetupInput): Promise<BudgetResult> 
       const n = parseMoney(input.cushion_target);
       if (!Number.isFinite(n) || n < 0 || n > 1e9) return { error: "The savings goal must be 0 or more." };
       v2.cushion_target = r2(n);
+    }
+    if (input.savings_from !== undefined) {
+      const d = String(input.savings_from || "").trim();
+      if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T12:00:00Z`)))) return { error: "Pick a valid day to start saving." };
+      v2.savings_from = d || null;
     }
     if (input.savings_account_id !== undefined) {
       const id = String(input.savings_account_id || "");

@@ -83,6 +83,24 @@ export function totals(txns: Txn[]) {
   return { income: round2(income), expense: round2(expense), net: round2(income - expense) };
 }
 
+/**
+ * Real income and spending (29 Nov 2026, "Option A"): balance adjustments are left out, like the Charts page,
+ * and come back separately as money found (+) and lost (−).
+ */
+export function realTotals(txns: Txn[], adjustmentIds: ReadonlySet<string>) {
+  const isAdj = (t: Txn) => t.category_id !== null && adjustmentIds.has(t.category_id);
+  const real = totals(txns.filter((t) => !isAdj(t)));
+  const adj = txns.filter(isAdj);
+  const found = round2(adj.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0));
+  const lost = round2(adj.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0));
+  return { ...real, found, lost };
+}
+
+/** Accounts minus what is still owed: the money that is really yours. */
+export function realPosition(accountsTotal: number, debtsLeft: number) {
+  return round2(accountsTotal - debtsLeft);
+}
+
 export function budgetUsage(budget: Budget, txns: Txn[], today: string) {
   const range = budget.period === "weekly" ? weekRange(today) : monthRange(today);
   const spent = round2(

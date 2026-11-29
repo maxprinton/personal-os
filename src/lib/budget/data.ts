@@ -5,7 +5,7 @@ import { utcToLocal } from "@/lib/time";
 import type { BudgetSettings, BudgetTxn, Correction, SavingsWithdrawal } from "@/lib/budget/calc";
 
 /** BL-124 (migration 0079): the settings beyond BL-117. All optional: without 0079 they read as "not set". */
-export type BudgetV2 = { savingsAccountId: string | null; planIncome: number; cushionTarget: number };
+export type BudgetV2 = { savingsAccountId: string | null; planIncome: number; cushionTarget: number; savingsFrom: string | null };
 export type Debt = { id: string; person: string; amount: number; note: string | null; paid: number; left: number };
 
 export const MISSING_BUDGET = "The budget needs migration 0074. Run MIGRACION-0074-budget-buckets.sql in Supabase.";
@@ -74,6 +74,8 @@ export async function loadBudget(sb: SupabaseClient, userId: string, tz: string)
     savingsAccountId: typeof row.savings_account_id === "string" ? row.savings_account_id : null,
     planIncome: num(row.plan_income),
     cushionTarget: num(row.cushion_target),
+    // Migration 0084: the day saving starts (null = from the start date, or the column is not there yet)
+    savingsFrom: typeof row.savings_from === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.savings_from) ? row.savings_from.slice(0, 10) : null,
   };
   // Transfers out of the savings account since the start, with the user's "used / borrowed" answer (0080)
   let withdrawals: SavingsWithdrawal[] = [];

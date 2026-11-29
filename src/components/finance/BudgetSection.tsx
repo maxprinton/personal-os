@@ -104,6 +104,7 @@ export default function BudgetSection({
       savingsAccountId: "",
       planIncome: "0",
       cushionTarget: "0",
+      savingsFrom: "",
     };
     return (
       <section className="space-y-3">
@@ -145,7 +146,9 @@ export default function BudgetSection({
     savingsWithdrawals: withdrawals,
     planIncome: v2.planIncome,
     cushionTarget: v2.cushionTarget,
+    savingsFrom: v2.savingsFrom,
   });
+  const savingStartsLater = v2.savingsFrom !== null && today < v2.savingsFrom;
   const started = today >= s.start_date;
   const afford = affordNext(purchases, r.spendingMoney);
   const initial: SetupInitial = {
@@ -158,6 +161,7 @@ export default function BudgetSection({
     savingsAccountId: v2.savingsAccountId ?? "",
     planIncome: String(v2.planIncome),
     cushionTarget: String(v2.cushionTarget),
+    savingsFrom: v2.savingsFrom ?? "",
   };
 
   return (
@@ -270,7 +274,11 @@ export default function BudgetSection({
             <p className="font-medium">{s.savings_name}</p>
             <p className="text-sm tabular-nums">{usd(r.savingsTotal)}</p>
           </div>
-          <p className="text-xs text-muted">{s.savings_percent}% of each work payment (the income categories you picked). Other income is not split. You can skip it on one payment.</p>
+          <p className="text-xs text-muted">
+            {savingStartsLater
+              ? `Saving starts on ${v2.savingsFrom}: work pay before that day sets nothing aside. From then on, ${s.savings_percent}% of each work payment.`
+              : `${s.savings_percent}% of each work payment (the income categories you picked). Other income is not split. You can skip it on one payment.`}
+          </p>
           <p className="break-words text-xs tabular-nums">{r.math.savings}</p>
           {savingsAccount && (
             <p className="text-xs text-muted">

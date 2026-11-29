@@ -59,6 +59,8 @@ export type BudgetInput = {
   planIncome?: number;
   /** The first savings goal (0 = none). */
   cushionTarget?: number;
+  /** The day saving starts (YYYY-MM-DD): work pay before it gets no savings %. Null/undefined = from the start date. */
+  savingsFrom?: string | null;
 };
 
 export type SavingRow = { txn: BudgetTxn; part: number; skipped: boolean };
@@ -152,14 +154,18 @@ export function computeBudget(input: BudgetInput): BudgetResult {
   const enveloped = (t: BudgetTxn) => t.type === "expense" && t.category_id !== null && inEnvelope.has(t.category_id) && !isAdj(t);
   const counted = new Set(s.counted_category_ids);
   const since = txns.filter((t) => t.localDate >= s.start_date && t.localDate <= today);
+  // Saving can start later than the budget (29 Nov 2026): work pay before that day sets nothing aside
+  const savingsFrom = input.savingsFrom && input.savingsFrom > s.start_date ? input.savingsFrom : null;
+  const beforeSaving = (t: BudgetTxn) => savingsFrom !== null && t.localDate < savingsFrom;
 
   // Work pay: gets the savings percentage (and feeds percentage envelopes)
   const incomeRows: SavingRow[] = since
     .filter((t) => t.type === "income" && t.category_id !== null && counted.has(t.category_id))
     .map((t) => {
       const isSkipped = skipped.has(t.id);
-      return { txn: t, part: isSkipped ? 0 : savingPart(t.amount, s.savings_percent), skipped: isSkipped };
+      return { txn: t, part: isSkipped || beforeSaving(t) ? 0 : savingPart(t.amount, s.savings_percent), skipped: isSkipped };
     });
+  const beforeSavingIncome = r2(incomeRows.filter((r) => !r.skipped && beforeSaving(r.txn)).reduce((n, r) => n + r.txn.amount, 0));
   const income = r2(incomeRows.reduce((n, r) => n + r.txn.amount, 0));
   const saved = r2(incomeRows.reduce((n, r) => n + r.part, 0));
   const skippedCount = incomeRows.filter((r) => r.skipped).length;
@@ -245,8 +251,9 @@ export function computeBudget(input: BudgetInput): BudgetResult {
   const savingsMath =
     `${s.savings_name} = ` +
     (s.opening_savings !== 0 ? `${usd(s.opening_savings)} start + ` : "") +
-    `${usd(saved)} set aside (${s.savings_percent}% of ${usd(income - incomeRows.filter((r) => r.skipped).reduce((n, r) => n + r.txn.amount, 0))} income` +
+    `${usd(saved)} set aside (${s.savings_percent}% of ${usd(income - incomeRows.filter((r) => r.skipped).reduce((n, r) => n + r.txn.amount, 0) - beforeSavingIncome)} income` +
     (skippedCount > 0 ? `, ${skippedCount} skipped` : "") +
+    (savingsFrom !== null && (beforeSavingIncome > 0 || today < savingsFrom) ? `, saving starts ${savingsFrom}` : "") +
     `)` +
     (corrSavings > 0 ? ` + ${usd(corrSavings)} fixes` : corrSavings < 0 ? ` − ${usd(-corrSavings)} fixes` : "") +
     (usedSavings !== 0 ? ` − ${usd(usedSavings)} used` : "") +

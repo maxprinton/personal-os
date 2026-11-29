@@ -18,6 +18,8 @@ export type SetupInitial = {
   savingsAccountId: string;
   planIncome: string;
   cushionTarget: string;
+  /** The day saving starts ("" = from the start date). */
+  savingsFrom: string;
 };
 
 const input = "rounded-md border border-line-strong px-3 py-2 text-sm";
@@ -54,6 +56,7 @@ export default function BudgetSetup({
   const [savingsAccountId, setSavingsAccountId] = useState(initial.savingsAccountId);
   const [planIncome, setPlanIncome] = useState(initial.planIncome);
   const [cushionTarget, setCushionTarget] = useState(initial.cushionTarget);
+  const [savingsFrom, setSavingsFrom] = useState(initial.savingsFrom);
   // Settings mode: every answer on one screen (no steps)
   const all = hasSettings;
   const show = (i: number) => all || step === i;
@@ -75,6 +78,7 @@ export default function BudgetSetup({
         savings_account_id: savingsAccountId,
         plan_income: planIncome,
         cushion_target: cushionTarget,
+        savings_from: savingsFrom,
       });
       if (r.error) return setError(r.error);
       setOpen(false);
@@ -124,6 +128,17 @@ export default function BudgetSetup({
             <input value={percent} onChange={(e) => setPercent(e.target.value)} inputMode="decimal" aria-label="Saving percentage" className={`${input} w-24`} /> %
           </label>
           {example && <p className="text-xs text-muted">{example}</p>}
+          <label className="block space-y-1">
+            <span className="text-xs text-muted">Start saving on (empty = from the budget start). Work pay before this day sets nothing aside.</span>
+            <span className="flex items-center gap-2">
+              <input type="date" value={savingsFrom} onChange={(e) => setSavingsFrom(e.target.value)} aria-label="Start saving on" className={`${input} w-44`} />
+              {savingsFrom && (
+                <button type="button" className="text-xs text-faint hover:text-fg" onClick={() => setSavingsFrom("")}>
+                  Clear
+                </button>
+              )}
+            </span>
+          </label>
           <label className="block space-y-1">
             <span className="text-xs text-muted">Account where the savings really live (the budget tells you what is left to move there)</span>
             <select value={savingsAccountId} onChange={(e) => setSavingsAccountId(e.target.value)} className={`${input} w-56`}>
