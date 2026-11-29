@@ -10,9 +10,10 @@ import { localNow } from "@/lib/time";
 import { COVER_SYSTEM, buildImagePrompt, coverInput, isAiCover, isReplaceableCover, needsFit, parseCoverPlan, promptRecord, withCoverBg, type CoverPromptRecord } from "@/lib/cover-art";
 import { generateImage, hasImageAi } from "@/lib/cloudflare-image";
 import { fitCover } from "@/lib/cover-fit";
+import { bannerFromText } from "@/lib/banner-from-text";
 
 export type CoverResult =
-  | { ok: true; url: string; scene: string; about: string; usage: string | null; saved: boolean; record: CoverPromptRecord | null; promptSaved: boolean; promptError?: string; refit?: boolean }
+  | { ok: true; url: string; scene: string; about: string; usage: string | null; saved: boolean; record: CoverPromptRecord | null; promptSaved: boolean; promptError?: string; refit?: boolean; fromText?: boolean }
   | { ok?: false; error: string; skipped?: boolean; quota?: boolean };
 
 const urlFor = (path: string) => `/api/files/${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -56,8 +57,16 @@ export async function makeCover(sb: SupabaseClient, userId: string, noteId: stri
   if (!note) return { error: "Note not found." };
   const page = ((note.page as Record<string, unknown> | null) ?? {}) as { cover?: string | null };
   if (opts.save && !opts.force) {
+    // Bulk button (BL-130): block notes are skipped, like the Banner button
+    if (note.block_name) return { skipped: true, error: "Block notes are skipped." };
     if (needsFit(page.cover)) return refitCover(sb, userId, noteId, page.cover as string);
     if (!isReplaceableCover(page.cover)) return { skipped: true, error: isAiCover(page.cover) ? "It already has an AI cover." : "It has its own cover." };
+    // The note's own first image comes before any AI drawing (no AI, no quota). AI only when it has no usable image.
+    const own = await bannerFromText(sb, userId, noteId, { save: true });
+    if (own.status === "set" && own.url) {
+      revalidatePath("/notes");
+      return { ok: true, url: own.url, scene: "", about: "", usage: null, saved: true, record: null, promptSaved: false, fromText: true };
+    }
   }
 
   const title = (note.block_name as string | null) || (note.title as string) || "";

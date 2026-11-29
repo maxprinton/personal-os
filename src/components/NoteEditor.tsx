@@ -33,7 +33,7 @@ export { COVERS, coverStyle } from "@/lib/covers";
 import { COVERS, coverStyle } from "@/lib/covers";
 
 import { showAiUsage } from "@/lib/ai-usage-client";
-import { coverBg } from "@/lib/cover-art";
+import { coverBg, isReplaceableCover } from "@/lib/cover-art";
 import { setBannerFromText } from "@/app/banner-actions";
 export default function NoteEditor({
   id,
@@ -313,15 +313,15 @@ export default function NoteEditor({
     }
   }
 
-  // 🖼 Banner from the note's first image (BL-129). Chosen on purpose here, so it replaces any cover (with Undo).
+  // 🖼 Banner from the note's first image (BL-129). Same keep rule as the bulk buttons (user, 29 Nov): pictures and AI covers stay.
   const [fromText, setFromText] = useState(false);
   async function coverFromText() {
     if (fromText || locked) return;
     setFromText(true);
     try {
-      const r = await setBannerFromText(id, { force: true, save: false });
+      const r = await setBannerFromText(id, { save: false });
       if (r.status !== "set" || !r.url) {
-        const why = r.status === "none" ? "No usable image in this note (icons and logos are skipped)." : r.status === "skipped" ? "Only regular notes get a banner." : r.error || "Couldn't load the note's images.";
+        const why = r.status === "none" ? "No usable image in this note (icons and logos are skipped)." : r.status === "kept" ? "It already has a picture or an AI cover. Remove it first to use the first image." : r.status === "skipped" ? "Only regular notes get a banner." : r.error || "Couldn't load the note's images.";
         return flashCover(why, { error: true });
       }
       const prev = { cover: page.cover ?? null, coverY: page.coverY ?? 50 };
@@ -432,9 +432,11 @@ export default function NoteEditor({
                   <button type="button" disabled={pasting} onClick={() => void pasteCover()}>
                     {pasting ? "Pasting…" : "📋 Paste"}
                   </button>
-                  <button type="button" disabled={fromText} onClick={() => void coverFromText()} title="Use the first real image in this note as the banner">
-                    {fromText ? "Looking…" : "🖼 First image"}
-                  </button>
+                  {isReplaceableCover(page.cover ?? null) && (
+                    <button type="button" disabled={fromText} onClick={() => void coverFromText()} title="Use the first real image in this note as the banner">
+                      {fromText ? "Looking…" : "🖼 First image"}
+                    </button>
+                  )}
                   <button type="button" onClick={(e) => setPop({ kind: "cover", rect: rectOf(e) })}>
                     Change cover
                   </button>
