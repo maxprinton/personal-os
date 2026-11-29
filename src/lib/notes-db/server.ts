@@ -26,6 +26,32 @@ type Row = {
 };
 
 export const NOTE_COLS = "id,title,content,created_at,updated_at,block_name,page,parent_id,props,seq,is_template,template,template_id";
+/** Same columns without the note text (BL-121: the text is the heavy part of every load). */
+const NOTE_COLS_SLIM = "id,title,created_at,updated_at,block_name,page,parent_id,props,seq,is_template,template,template_id";
+
+/** How much note text a load brings: full text, a short preview (Notes page), or none (search, bot, one open note). */
+export type NotesText = "full" | "preview" | "none";
+
+type Stats = ReturnType<typeof noteStats>;
+const NO_STATS: Stats = { text: "", words: 0, openTodos: 0, links: new Set<string>() };
+
+/** Word count, open to-dos and links computed in the database (migration 0083), so no note text is downloaded.
+ *  With preview, also the first ~200 characters as plain text. null when the function is missing. */
+async function statsFromDb(sb: SupabaseClient, userId: string, preview: boolean): Promise<Map<string, Stats> | null> {
+  const out = new Map<string, Stats>();
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data, error } = await sb.rpc("note_stats", { p_user: userId, p_preview: preview ? 400 : 0 }).range(from, from + 999);
+    if (error) {
+      console.error("note_stats", error.message);
+      return null;
+    }
+    type R = { id: string; words: number; open_todos: number; links: string[] | null; preview: string | null };
+    for (const r of (data ?? []) as R[])
+      out.set(r.id, { text: preview && r.preview ? noteAsPlainText(r.preview).replace(/\s+/g, " ").trim().slice(0, 200) : "", words: r.words ?? 0, openTodos: r.open_todos ?? 0, links: new Set(r.links ?? []) });
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
 
 async function uid(sb: SupabaseClient, userId?: string) {
   if (userId) return userId;
@@ -109,7 +135,7 @@ async function relatedItems(sb: SupabaseClient, userId: string, refs: RelationRe
 }
 
 /** Everything the database screens need. Templates are not in `notes` (they come in `templates`). */
-export async function getNotesDatabase(sb: SupabaseClient, opts: { userId?: string } = {}): Promise<DbData> {
+export async function getNotesDatabase(sb: SupabaseClient, opts: { userId?: string; text?: NotesText } = {}): Promise<DbData> {
   const userId = await uid(sb, opts.userId);
   const { timezone } = await getSettings(sb as never);
   const today = localNow(timezone).date;
@@ -117,12 +143,24 @@ export async function getNotesDatabase(sb: SupabaseClient, opts: { userId?: stri
   const properties = await getProperties(sb, userId);
   await ensureStarterTemplates(sb, userId, properties).catch((e) => console.error("starter templates", e));
 
-  const rows: Row[] = [];
-  for (let from = 0; from < 20_000; from += 1000) {
-    const { data, error } = await sb.from("notes").select(NOTE_COLS).eq("user_id", userId).is("deleted_at", null).order("updated_at", { ascending: false }).range(from, from + 999);
-    if (error) throw new Error(error.message.includes("props") || error.message.includes("seq") ? "Run MIGRACION-0021-notas-base-de-datos.sql in Supabase first." : error.message);
-    rows.push(...((data ?? []) as Row[]));
-    if (!data || data.length < 1000) break;
+  const loadRows = async (cols: string) => {
+    const out: Row[] = [];
+    for (let from = 0; from < 20_000; from += 1000) {
+      const { data, error } = await sb.from("notes").select(cols).eq("user_id", userId).is("deleted_at", null).order("updated_at", { ascending: false }).range(from, from + 999);
+      if (error) throw new Error(error.message.includes("props") || error.message.includes("seq") ? "Run MIGRACION-0021-notas-base-de-datos.sql in Supabase first." : error.message);
+      out.push(...((data ?? []) as unknown as Row[]).map((r) => ({ ...r, content: r.content ?? "" })));
+      if (!data || data.length < 1000) break;
+    }
+    return out;
+  };
+  // Without the note text when possible: the numbers come from the database (BL-121 egress)
+  const textMode = opts.text ?? "full";
+  let dbStats: Map<string, Stats> | null = null;
+  let rows: Row[];
+  if (textMode === "full") rows = await loadRows(NOTE_COLS);
+  else {
+    [rows, dbStats] = await Promise.all([loadRows(NOTE_COLS_SLIM), statsFromDb(sb, userId, textMode === "preview")]);
+    if (!dbStats) rows = await loadRows(NOTE_COLS); // migration 0083 missing: old way
   }
   const byId = new Map(rows.map((r) => [r.id, r]));
   const notesRows = rows; // templates too (their page shows the values they give); split at the end
@@ -194,7 +232,7 @@ export async function getNotesDatabase(sb: SupabaseClient, opts: { userId?: stri
   const items = await relatedItems(sb, userId, allRefs, byId);
 
   // Computed numbers + backlinks (how many notes link to each one)
-  const stats = new Map(notesRows.map((r) => [r.id, noteStats(r.content ?? "")]));
+  const stats = dbStats ?? new Map(notesRows.map((r) => [r.id, noteStats(r.content ?? "")]));
   const backlinks = new Map<string, number>();
   for (const [from, s] of stats) for (const to of s.links) if (to !== from) backlinks.set(to, (backlinks.get(to) ?? 0) + 1);
 
@@ -216,7 +254,7 @@ export async function getNotesDatabase(sb: SupabaseClient, opts: { userId?: stri
 
   const status = properties.find((p) => p.type === "status" && p.config.defaultOptionId);
   const all: DbNote[] = notesRows.map((r) => {
-    const s = stats.get(r.id)!;
+    const s = stats.get(r.id) ?? NO_STATS; // a note made between the two queries
     const values = { ...(r.props ?? {}) };
     // A note without a status shows the default one (new notes from the web and Telegram start in "Inbox")
     if (status && (values[status.id] === undefined || values[status.id] === null)) values[status.id] = status.config.defaultOptionId!;
@@ -259,7 +297,14 @@ export async function getNotesDatabase(sb: SupabaseClient, opts: { userId?: stri
 
 /** One note (for its page): the same data as the database row. */
 export async function getNoteRow(sb: SupabaseClient, noteId: string, opts: { userId?: string } = {}) {
-  const db = await getNotesDatabase(sb, opts);
-  const note = db.notes.find((n) => n.id === noteId) ?? db.templateNotes?.find((n) => n.id === noteId) ?? null;
+  // The other notes come without their text; only this note's text is loaded (BL-121 egress)
+  const db = await getNotesDatabase(sb, { ...opts, text: "none" });
+  let note = db.notes.find((n) => n.id === noteId) ?? db.templateNotes?.find((n) => n.id === noteId) ?? null;
+  if (note) {
+    const { data } = await sb.from("notes").select("content").eq("id", noteId).maybeSingle();
+    const content = ((data as { content?: string | null } | null)?.content ?? "") as string;
+    const s = noteStats(content);
+    note = { ...note, content, text: s.text.slice(0, 4000), wordCount: s.words, openTodos: s.openTodos };
+  }
   return { ...db, note, template: db.templates.find((t) => t.id === noteId) ?? null };
 }

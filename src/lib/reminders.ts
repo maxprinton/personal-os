@@ -53,7 +53,8 @@ export type DayHabit = {
 };
 
 /** Today's schedule, open tasks and habits for one user (calendar v2 model). */
-export async function dayData(admin: SupabaseClient, s: Pick<ReminderSettings, "user_id" | "timezone">, date: string) {
+/** opts.review: also load the notes due for review (only the morning message shows them; BL-121 egress). */
+export async function dayData(admin: SupabaseClient, s: Pick<ReminderSettings, "user_id" | "timezone">, date: string, opts: { review?: boolean } = {}) {
   const tz = s.timezone;
   const [types, occurrences, events, habits, checks, t, free, due, review] = await Promise.all([
     getBlockTypes(admin, s.user_id, { includeDeleted: true }),
@@ -72,7 +73,7 @@ export async function dayData(admin: SupabaseClient, s: Pick<ReminderSettings, "
     freeDatesBetween(admin, s.user_id, date, date),
     getDuePayments(admin, s.user_id, date),
     // Notes whose "Review on" date has come ([] if migration 0021 isn't run yet; never throws)
-    notesToReview(admin, s.user_id, date).catch(() => []),
+    opts.review ? notesToReview(admin, s.user_id, date).catch(() => []) : Promise.resolve([]),
   ]);
   const typeName = new Map(types.map((x) => [x.id, x.name]));
   const ringsOnPhone = new Set(types.filter((x) => hasAlarm(x)).map((x) => x.id));

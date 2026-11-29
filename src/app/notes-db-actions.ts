@@ -30,9 +30,26 @@ async function ctx() {
 export async function loadNotesDatabase(): Promise<Result<{ data: DbData }>> {
   try {
     const { sb } = await ctx();
-    return { ok: true, data: await getNotesDatabase(sb) };
+    return { ok: true, data: await getNotesDatabase(sb, { text: "preview" }) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Couldn't load the notes." };
+  }
+}
+
+/** Full text of some notes, for Copy / Export / Summarize from the Notes page (which only loads previews). */
+export async function loadNoteTexts(ids: string[]): Promise<Result<{ data: { id: string; content: string }[] }>> {
+  try {
+    const { sb } = await ctx();
+    const want = [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 1000);
+    const out: { id: string; content: string }[] = [];
+    for (let i = 0; i < want.length; i += 200) {
+      const { data, error } = await sb.from("notes").select("id,content").in("id", want.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+      for (const r of (data ?? []) as { id: string; content: string | null }[]) out.push({ id: r.id, content: r.content ?? "" });
+    }
+    return { ok: true, data: out };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't load the notes' text." };
   }
 }
 

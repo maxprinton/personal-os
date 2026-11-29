@@ -40,6 +40,7 @@ import { localNow } from "@/lib/time";
 import { workVideoReminders } from "@/lib/bot/work";
 import { runYoutubeCron } from "@/lib/youtube/server/cron";
 import { runSearchCron } from "@/lib/search/server";
+import { notesToReview } from "@/lib/notes-db/review";
 import { runPortfolioNudge } from "@/lib/bot/portfolio";
 import { runBacklogCron, runStepsCron, runTestsCron } from "@/lib/bot/backlog";
 import { runFinanceSummaryCron } from "@/lib/bot/finance-summary";
@@ -88,7 +89,8 @@ async function runForUser(admin: SupabaseClient, s: ReminderSettings & { blockEn
       const yesterday = addDays(date, -1);
       const sum = await usageSummary(admin, { from: startOfDay(yesterday, s.timezone), tz: s.timezone, userId: s.user_id }).catch(() => null);
       const ai = usageReport(sum, yesterday, { title: "yesterday", short: true });
-      await send(s.telegram_chat_id, `${morningText(date, day)}${ai ? `\n\n${ai}` : ""}`, kb.length ? kb : undefined);
+      const review = await notesToReview(admin, s.user_id, date).catch(() => []); // only here (BL-121 egress)
+      await send(s.telegram_chat_id, `${morningText(date, { ...day, review })}${ai ? `\n\n${ai}` : ""}`, kb.length ? kb : undefined);
       sent++;
     }
   }

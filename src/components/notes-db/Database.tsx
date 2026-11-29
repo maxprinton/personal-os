@@ -8,7 +8,8 @@
 // when the page's server data changes — never with a full page reload.
 import PlayViewButton from "@/components/read-aloud/PlayViewButton";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { loadNotesDatabase, reorderProperties } from "@/app/notes-db-actions";
+import { loadNoteTexts, loadNotesDatabase, reorderProperties } from "@/app/notes-db-actions";
+
 import { createNoteView, deleteNoteView, listNoteViews, reorderNoteViews, saveNoteView } from "@/app/note-view-actions";
 import { searchAction } from "@/app/search-actions";
 import { NoteSelection, NotesExportBar } from "@/components/NotesExport";
@@ -27,6 +28,12 @@ import { applyTagChangeToAll, TAGS_CHANGED, type TagChange } from "@/lib/notes-d
 import { applyView, canGroupBy, defaultGroupBy, defaultView, isFiltering, newRule, sanitizeView, valuesFromView } from "@/lib/notes-db/query";
 import type { DbData, DbNote, Layout, NoteProperty, RelatedItem, TemplateInfo, ViewState } from "@/lib/notes-db/types";
 import { LAYOUT_NAME, MAX_VIEWS, afterDelete, autoPartChanged, autoSavedState, copyName, draftPart, isDirty, nextViewName, reorderedViews, resetDraft, type DraftPart, type SavedView } from "@/lib/notes-db/views";
+
+/** The Notes page loads only previews; Copy / Export / Summarize fetch the full text of the selected notes. */
+const loadTexts = async (ids: string[]) => {
+  const r = await loadNoteTexts(ids);
+  return "ok" in r && r.ok ? r.data : null;
+};
 
 const VIEW_KEY = "pos-notes-view-v1";
 const EXTRAS_KEY = "pos-notes-view-extras-v1";
@@ -663,7 +670,7 @@ export default function Database({ data }: { data: DbData }) {
             extra={<PlayViewButton notes={shown} />}
           />
           <BulkProvider notes={notes} tags={tags}>
-            <NoteSelection notes={exportNotes}>
+            <NoteSelection notes={exportNotes} loadTexts={loadTexts}>
               <NotesExportBar extra={(ids) => <BulkEdit ids={ids} />} />
               <div className="db-view">{body}</div>
             </NoteSelection>

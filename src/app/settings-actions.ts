@@ -228,7 +228,7 @@ export async function sendTestReminder(_prev: ActionState): Promise<ActionState>
   if (!s?.telegram_chat_id) return { error: "Link your Telegram chat first." };
   const timezone = (s.timezone as string) ?? "America/Guayaquil";
   const date = localNow(timezone).date;
-  const day = await dayData(supabase, { user_id: user.id, timezone }, date);
+  const day = await dayData(supabase, { user_id: user.id, timezone }, date, { review: true });
   const res = await tg("sendMessage", { chat_id: s.telegram_chat_id, text: `(Test)\n${morningText(date, day)}` });
   if (!res?.ok) return { error: `Telegram said: ${res?.description ?? "no answer"}` };
   return { ok: true, at: Date.now() };

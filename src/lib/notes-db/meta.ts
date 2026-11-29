@@ -36,7 +36,7 @@ export function noteMetaLines(note: DbNote, properties: NoteProperty[], tz = "UT
 /** Every note's property lines (by note id). Empty when the notes database can't load (migration 0021). */
 export async function noteMetaMap(sb: SupabaseClient, userId: string): Promise<Map<string, string[]>> {
   try {
-    const db = await getNotesDatabase(sb, { userId });
+    const db = await getNotesDatabase(sb, { userId, text: "none" }); // properties only, no note text (BL-121 egress)
     const titles = new Map(db.notes.map((n) => [n.id, n.title || "Untitled"]));
     return new Map(db.notes.map((n) => [n.id, noteMetaLines(n, db.properties, db.timezone, n.parentId ? titles.get(n.parentId) ?? null : null)]));
   } catch (e) {

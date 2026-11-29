@@ -291,6 +291,8 @@ export function ExportMenu({ getNotes, count, compact = false }: { getNotes: () 
 
 type Sel = {
   notes: ExportNote[];
+  /** True while the text of the selected notes is still being fetched (Notes database, BL-121). */
+  loading: boolean;
   selected: Set<string>;
   toggle: (id: string, on: boolean) => void;
   setAll: (on: boolean) => void;
@@ -298,11 +300,55 @@ type Sel = {
 const SelCtx = createContext<Sel | null>(null);
 
 /** Wraps a list of notes: their checkboxes, the bar, and Ctrl/⌘+C to copy the selected notes. */
-export function NoteSelection({ notes, children }: { notes: ExportNote[]; children: ReactNode }) {
+export function NoteSelection({
+  notes: listed,
+  children,
+  loadTexts,
+}: {
+  notes: ExportNote[];
+  children: ReactNode;
+  /** When the list comes without the notes' text (Notes database): fetches the full text of the selected notes. */
+  loadTexts?: (ids: string[]) => Promise<{ id: string; content: string }[] | null>;
+}) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const lib = useLib();
   const { flash, node } = useFlash();
-  const ids = useMemo(() => new Set(notes.map((n) => n.id)), [notes]);
+  const ids = useMemo(() => new Set(listed.map((n) => n.id)), [listed]);
+
+  // Full text of the selected notes, fetched in the background as you select (BL-121 egress)
+  const [texts, setTexts] = useState<Map<string, string>>(() => new Map());
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (!loadTexts) return;
+    const missing = [...selected].filter((id) => !texts.has(id));
+    if (!missing.length) {
+      setLoading(false);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    const t = setTimeout(() => {
+      void loadTexts(missing)
+        .catch(() => null)
+        .then((rows) => {
+          if (!live) return;
+          if (rows)
+            setTexts((m) => {
+              const next = new Map(m);
+              for (const r of rows) next.set(r.id, r.content);
+              for (const id of missing) if (!next.has(id)) next.set(id, "");
+              return next;
+            });
+          else flash("Couldn’t load the notes’ text. Try selecting them again.", true);
+          setLoading(false);
+        });
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [selected, texts, loadTexts, flash]);
+  const notes = useMemo(() => (loadTexts ? listed.map((n) => (texts.has(n.id) ? { ...n, content: texts.get(n.id)! } : n)) : listed), [listed, texts, loadTexts]);
 
   // Notes that left the list (a new search) leave the selection too
   useEffect(() => {
@@ -329,6 +375,10 @@ export function NoteSelection({ notes, children }: { notes: ExportNote[]; childr
       if (!selected.size || !lib.current || !e.clipboardData) return;
       const sel = window.getSelection();
       if ((sel && !sel.isCollapsed && sel.toString().trim()) || editable(document.activeElement)) return;
+      if (loading) {
+        flash("Still loading the notes’ text. Try again in a second.", true);
+        return;
+      }
       const picked = notes.filter((n) => selected.has(n.id));
       const c = lib.current.buildCopy(picked, "rich");
       e.clipboardData.setData("text/plain", c.text);
@@ -345,9 +395,9 @@ export function NoteSelection({ notes, children }: { notes: ExportNote[]; childr
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("keydown", onKey);
     };
-  }, [selected, notes, lib, flash]);
+  }, [selected, notes, lib, flash, loading]);
 
-  const value = useMemo(() => ({ notes, selected, toggle, setAll }), [notes, selected, toggle, setAll]);
+  const value = useMemo(() => ({ notes, loading, selected, toggle, setAll }), [notes, loading, selected, toggle, setAll]);
   return (
     <SelCtx.Provider value={value}>
       {children}
@@ -412,8 +462,16 @@ export function NotesExportBar({ extra }: { extra?: (ids: string[]) => ReactNode
       <div className="ml-auto flex items-center gap-2">
         {extra && n > 0 && extra([...ctx.selected])}
         <CoverArtButton getIds={() => [...ctx.selected]} count={n} />
-        <SummarizeNotes getNotes={getNotes} count={n} />
-        <ExportMenu getNotes={getNotes} count={n} />
+        {ctx.loading && n > 0 ? (
+          <span className="text-xs text-muted" role="status">
+            Loading text…
+          </span>
+        ) : (
+          <>
+            <SummarizeNotes getNotes={getNotes} count={n} />
+            <ExportMenu getNotes={getNotes} count={n} />
+          </>
+        )}
       </div>
     </div>
   );

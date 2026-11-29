@@ -60,7 +60,7 @@ export default async function NotesPage({
   let db: DbData | null = null;
   let dbError: string | null = null;
   try {
-    db = await getNotesDatabase(supabase);
+    db = await getNotesDatabase(supabase, { text: "preview" }); // short previews; full text only for Export/Summarize (BL-121)
   } catch (e) {
     dbError = e instanceof Error ? e.message : "The notes database couldn't load.";
   }
