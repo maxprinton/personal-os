@@ -18,6 +18,7 @@ import Modal, { btnPrimary, btnSecondary } from "@/components/calendar/Modal";
 import { unassignedOn } from "@/lib/calendar/taskview";
 import UnassignedTray from "@/components/calendar/UnassignedTray";
 import FreeDayDialog from "@/components/calendar/FreeDayDialog";
+import TemplateMenu from "@/components/days/TemplateMenu";
 import { addDays, dateRange, daysBetween, isoWeekday, minutesToTime, timeToMinutes, ISO_DAY_SHORT } from "@/lib/time";
 import type { CalResult, EditScope, Occurrence } from "@/lib/calendar/types";
 import TimeGrid, { type MoveRequest } from "@/components/calendar/TimeGrid";
@@ -414,6 +415,7 @@ export default function Calendar({ variant }: { variant: "dock" | "page" | "pane
         )}
         {loading && <span className="text-xs text-faint">Loading…</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {data && <TemplateMenu date={view === "day" ? anchor : data.today} readOnly={readOnly} />}
           {!readOnly && data && (
             <>
               <button

@@ -24,6 +24,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { href: "/tasks", label: "Tasks", icon: "tasks", key: "t" },
       { href: "/blocks", label: "Blocks", icon: "blocks", key: "b" },
       { href: "/events", label: "Events", icon: "events", key: "e" },
+      { href: "/day-templates", label: "Day templates", icon: "template" },
+      { href: "/life-projects", label: "Life projects", icon: "star" },
     ],
   },
   {

@@ -40,6 +40,7 @@ import { inSim, why } from "@/lib/bot/sim/store";
 import { featureForCommand } from "@/lib/bot/sim/why";
 import { vocabFeatures } from "@/lib/bot/registry";
 import { loadVocab } from "@/lib/bot/vocab-server";
+import { handleDaysCommand, parseDaysCommand } from "@/lib/days/bot";
 
 export const DAILY_LIMIT = 100;
 
@@ -186,6 +187,20 @@ export async function handleMessage(admin: SupabaseClient, msg: TgMessage, opts:
   if (question !== null) {
     why("@os → ask your notes (find the notes, read them, answer)");
     await answerNotes(c, question);
+    return;
+  }
+
+  // ---- Smarter days (BL-136): /counter /covered /tired /late /errand /replan /night /plan /timer /latenight /days ----
+  const daysCmd = parseDaysCommand(text);
+  if (daysCmd) {
+    why("Smarter days → template switch, re-plan, night review, week plan or timer");
+    try {
+      const r = await handleDaysCommand(c, daysCmd);
+      await send(chatId, r.text, r.kb);
+    } catch (e) {
+      console.error("days command", e);
+      await sendMessage(chatId, "Sorry, that didn't work. Try again.");
+    }
     return;
   }
 

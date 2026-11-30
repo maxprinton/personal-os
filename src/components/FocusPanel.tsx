@@ -7,6 +7,7 @@ import BlockNoteEditor from "@/components/BlockNoteEditor";
 import BlockRelatedNotes from "@/components/calendar/BlockRelatedNotes";
 import HabitControls from "@/components/HabitControls";
 import TaskList from "@/components/calendar/TaskList";
+import FocusDayTaps from "@/components/days/FocusDayTaps";
 import { useCalendarData } from "@/components/calendar/useCalendarData";
 import { alpha, blockNoteOf, browserToday, emitCalendarChanged, noteKeyOf, timeRange } from "@/components/calendar/util";
 import { habitsForOccurrence } from "@/lib/calendar/habitview";
@@ -162,6 +163,7 @@ export default function FocusPanel({ variant }: { variant: "today" | "side" }) {
         />
       </div>
       {type && <BlockRelatedNotes data={data} blockTypeId={type.id} variant="plain" />}
+      <FocusDayTaps />
     </div>
   );
 

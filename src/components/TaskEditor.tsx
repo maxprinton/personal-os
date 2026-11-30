@@ -9,6 +9,7 @@ import { emitCalendarChanged } from "@/components/calendar/util";
 
 import { WritingInput } from "@/components/WritingField";
 import RepeatFields from "@/components/RepeatFields";
+import TaskMeta from "@/components/days/TaskMeta";
 type Option = { value: string; label: string };
 export type TaskEditOptions = { blocks: Option[]; events: Option[] };
 
@@ -118,6 +119,8 @@ function EditWindow({ task, options, onClose }: { task: EditableTask; options: T
             </select>
           </label>
         </div>
+
+        <TaskMeta taskId={task.id} />
 
         <label className="block text-sm">
           If not done by the end of the day

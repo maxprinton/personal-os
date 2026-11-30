@@ -37,6 +37,9 @@ import TodayTile from "@/components/insights/TodayTile";
 import VerifyDueLine from "@/components/backlog/VerifyDueLine";
 import StepsLine from "@/components/backlog/StepsLine";
 import TestsToday from "@/components/backlog/TestsToday";
+import DayPanel from "@/components/days/DayPanel";
+import TemplateMenu from "@/components/days/TemplateMenu";
+import { getDayView } from "@/lib/days/today";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +56,8 @@ export default async function CommandCenter() {
   const mobile = await isMobileRequest();
   if (userId) await runMaintenance(supabase, userId, timezone);
   const now = localNow(timezone);
+  // Smarter days (BL-136): null when it is off or migration 0085 has not run
+  const dayView = userId ? await getDayView(supabase, userId, now.date, now.minutes, timezone) : null;
   const items = await getAgenda(supabase, now.date, timezone);
   const { activeEvent, activeBlock, next } = whatNow(items, now.minutes);
   const current = activeEvent ?? activeBlock;
@@ -152,11 +157,14 @@ export default async function CommandCenter() {
             {formatDateLong(now.date).split(",")[0]}{" "}
             <span className="font-medium text-muted">{formatDateLong(now.date).split(",")[1]?.trim()}</span>
           </h1>
-          {blockCount > 0 && (
-            <p className="text-muted">
-              <span className="font-semibold text-fg">{doneCount}</span> of {blockCount} blocks done
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {blockCount > 0 && (
+              <p className="text-muted">
+                <span className="font-semibold text-fg">{doneCount}</span> of {blockCount} blocks done
+              </p>
+            )}
+            <TemplateMenu date={now.date} readOnly={mobile} />
+          </div>
         </header>
 
         <TodayTile supabase={supabase} today={now.date} />
@@ -211,6 +219,9 @@ export default async function CommandCenter() {
             </div>
           )}
         </section>
+
+        {/* Smarter days (BL-136): template switch, re-plan, protected items, night review, project week */}
+        {dayView && <DayPanel view={dayView} readOnly={mobile} />}
 
         {/* Focus panel (LifeOS): the block of now, or the next one, with its note, habits and tasks */}
         <FocusPanel variant="today" />

@@ -6,6 +6,7 @@ import { getOccurrences } from "@/lib/calendar/model";
 import { getChecks, getHabits, recomputeOccurrenceStatus } from "@/lib/calendar/habits";
 import { autoPlaceTasks, closeDayTasks } from "@/lib/calendar/tasks";
 import { ensurePaymentEvents } from "@/lib/calendar/payments";
+import { unmarkedState } from "@/lib/days/review";
 
 /** How far back a missed run catches up (older days are left as they are). */
 const CATCH_UP_DAYS = 14;
@@ -31,12 +32,14 @@ export async function closeDay(sb: SupabaseClient, userId: string, date: string,
   ]);
   const live = occurrences.filter((o) => o.date === date && o.status !== "cancelled" && o.status !== "free_day");
   const marked = new Set(checks.map((c) => `${c.habit_id}|${c.occurrence_id}`));
+  // Smarter days (BL-136): a day that was never reviewed turns its unmarked habits into a skip, not a miss
+  const state = await unmarkedState(sb, userId, date).catch(() => "missed" as const);
   const rows: Record<string, unknown>[] = [];
   for (const o of live) {
     for (const h of habits) {
       if (h.block_type_id !== o.block_type_id || h.active_from > date) continue;
       if (marked.has(`${h.id}|${o.id}`)) continue;
-      rows.push({ user_id: userId, habit_id: h.id, occurrence_id: o.id, date, state: "missed", source: "auto" });
+      rows.push({ user_id: userId, habit_id: h.id, occurrence_id: o.id, date, state, source: "auto" });
     }
   }
   if (rows.length) {

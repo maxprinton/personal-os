@@ -45,6 +45,7 @@ import { runPortfolioNudge } from "@/lib/bot/portfolio";
 import { runBacklogCron, runStepsCron, runTestsCron } from "@/lib/bot/backlog";
 import { runFinanceSummaryCron } from "@/lib/bot/finance-summary";
 import { sendDueNags } from "@/lib/nags/server";
+import { quietBlocks, runDaysCron } from "@/lib/days/bot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,6 +66,9 @@ async function runForUser(admin: SupabaseClient, s: ReminderSettings & { blockEn
   const date = now.date;
   const day = await dayData(admin, s, date);
   let sent = 0;
+  // Smarter days (BL-136): only anchors get "before" / "block ended" messages (null = off, everything as before)
+  const anchors = await quietBlocks(admin, s.user_id).catch(() => null);
+  const quiet = (i: { kind: string; blockTypeId?: string | null }) => Boolean(anchors && i.kind === "block" && !anchors.has(i.blockTypeId ?? ""));
   // Blocks that ring on the phone: the phone acts, Telegram stays quiet before and after them
   const leftToPhone = (i: { kind: string; phoneAlarm?: boolean }) => Boolean(s.phone?.linked && i.kind === "block" && i.phoneAlarm);
 
@@ -109,7 +113,7 @@ async function runForUser(admin: SupabaseClient, s: ReminderSettings & { blockEn
   if (s.reminder_before_minutes > 0) {
     for (const item of day.items) {
       if (item.kind === "event") continue; // events use their own nags (BL-98)
-      if (leftToPhone(item)) continue;
+      if (leftToPhone(item) || quiet(item)) continue;
       const diff = item.start - now.minutes;
       if (diff > 0 && diff <= s.reminder_before_minutes) {
         if (await claim(admin, s.user_id, "before", `${item.kind}:${item.id}:${date}`)) {
@@ -142,7 +146,8 @@ async function runForUser(admin: SupabaseClient, s: ReminderSettings & { blockEn
     (kind, ref) => claim(admin, s.user_id, kind, ref)
   );
 
-  if (s.reminder_evening_enabled) {
+  // With Smarter days on, the night review (20:45) replaces the evening habits message
+  if (s.reminder_evening_enabled && !anchors) {
     const at = timeToMinutes(s.reminder_evening_time);
     const { text, pending } = eveningText(day);
     const worthSending = pending.length > 0 || day.tasks.length > 0;
@@ -183,7 +188,7 @@ async function runForUser(admin: SupabaseClient, s: ReminderSettings & { blockEn
   // When a block ends: what is still open in it (tasks, habits), with ✓ for the block
   if (s.blockEnd) {
     const ended = day.items.filter(
-      (i) => i.kind === "block" && !leftToPhone(i) && i.end <= 1440 && now.minutes >= i.end && now.minutes < i.end + 20
+      (i) => i.kind === "block" && !leftToPhone(i) && !quiet(i) && i.end <= 1440 && now.minutes >= i.end && now.minutes < i.end + 20
     );
     if (ended.length) {
       const { data: occRows } = await admin
@@ -257,6 +262,17 @@ async function runForUser(admin: SupabaseClient, s: ReminderSettings & { blockEn
       sent++;
     }
   }
+  // Smarter days (BL-136): the 8:30 question, the night review, the Sunday plan, the reward, the re-plan
+  sent += await runDaysCron(
+    admin,
+    { user_id: s.user_id, telegram_chat_id: s.telegram_chat_id, timezone: s.timezone },
+    now,
+    (text, kb) => send(s.telegram_chat_id, text, kb),
+    (kind, ref) => claim(admin, s.user_id, kind, ref)
+  ).catch((e) => {
+    console.error("days cron", e);
+    return 0;
+  });
   return sent;
 }
 

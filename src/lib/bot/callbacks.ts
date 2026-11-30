@@ -24,6 +24,7 @@ import { answerProposal } from "@/lib/bot/categorize";
 import { dayText } from "@/lib/bot-ahead";
 import { backlogCallback } from "@/lib/bot/backlog";
 import { checkinView, focusRow, setBed, setFocus, setScale, setWake, setWorthIt } from "@/lib/bot/day";
+import { daysCallback } from "@/lib/days/bot";
 
 export type CallbackQuery = { id: string; data?: string; message?: { message_id?: number; chat: { id: number }; reply_markup?: unknown } };
 
@@ -76,6 +77,17 @@ async function route(c: Ctx, cq: CallbackQuery, chatId: number, msgId: number | 
     }
 
     // ---- Daily check-in: mood / energy / sleep buttons ---------------------------------------------
+    // ---- Smarter days (BL-136): 8:30 question, night review, Sunday plan, timer, 3-moves decision --------------
+    case "dy": {
+      const r = await daysCallback(c, data.split(":"));
+      await say(r.toast);
+      if (r.edit) {
+        if (msgId) await edit(chatId, msgId, r.edit.text, r.edit.kb);
+        else await send(chatId, r.edit.text, r.edit.kb);
+      }
+      return;
+    }
+
     case "df": {
       let note = "";
       if (a === "m" || a === "e") note = await setScale(c, a === "m" ? "mood" : "energy", Number(b), `df ${a} ${b}`);
