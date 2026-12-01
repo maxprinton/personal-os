@@ -194,7 +194,10 @@ export default function TimeGrid({
         const next = addDays(date, 1);
         const [ya, yb] = nightAfter(data.occurrences, prev, date);
         const [ta, tb] = nightAfter(data.occurrences, date, next);
-        return [clip(ya - 1440, yb - 1440, S), clip(ta, tb, S)].filter((c): c is NonNullable<ReturnType<typeof clip>> => Boolean(c));
+        return [
+          { c: clip(ya - 1440, yb - 1440, S), total: yb - ya, bed: ya, wake: yb - 1440, tonight: false },
+          { c: clip(ta, tb, S), total: tb - ta, bed: ta, wake: tb - 1440, tonight: true },
+        ].flatMap((x) => (x.c ? [{ ...x.c, total: x.total, bed: x.bed, wake: x.wake, tonight: x.tonight }] : []));
       }),
     [days, data.occurrences, S]
   );
@@ -609,20 +612,32 @@ export default function TimeGrid({
                 />
               )}
 
-              {/* Sleep: the night is shaded, not a block */}
-              {nightsPerCol[col].map((n, i) => (
-                <div
-                  key={`night-${i}`}
-                  className="pointer-events-none absolute inset-x-0 overflow-hidden"
-                  style={{
-                    top: (n.top / 60) * H,
-                    height: ((n.bottom - n.top) / 60) * H,
-                    background: "color-mix(in srgb, var(--color-info) 9%, transparent)",
-                  }}
-                >
-                  {n.bottom - n.top >= 45 && <span className="block px-1 pt-0.5 text-[10px] text-faint">😴 Sleep</span>}
-                </div>
-              ))}
+              {/* Sleep: the night is drawn as a starry band, not a block (computed: last block → next morning) */}
+              {nightsPerCol[col].map((n, i) => {
+                const hrs = `${Math.floor(n.total / 60)}h${n.total % 60 ? ` ${n.total % 60}m` : ""}`;
+                const px = ((n.bottom - n.top) / 60) * H;
+                return (
+                  <div
+                    key={`night-${i}`}
+                    className="pointer-events-none absolute inset-x-0 overflow-hidden"
+                    style={{
+                      top: (n.top / 60) * H,
+                      height: px,
+                      backgroundColor: "rgba(30, 27, 75, 0.82)",
+                      backgroundImage:
+                        "radial-gradient(1px 1px at 18% 22%, rgba(255,255,255,0.9), transparent 60%), radial-gradient(1px 1px at 72% 38%, rgba(255,255,255,0.7), transparent 60%), radial-gradient(1.5px 1.5px at 42% 70%, rgba(255,255,255,0.8), transparent 60%), radial-gradient(1px 1px at 86% 82%, rgba(255,255,255,0.6), transparent 60%), linear-gradient(180deg, rgba(49,46,129,0.55), rgba(15,23,42,0.35))",
+                      backgroundSize: "60px 60px, 70px 70px, 80px 80px, 50px 50px, 100% 100%",
+                    }}
+                    title={`Sleep ${hrs}`}
+                  >
+                    {px >= 22 && (
+                      <span className={`absolute inset-x-0 px-1.5 text-[11px] font-medium text-indigo-100 ${n.tonight ? "top-1" : "bottom-1"}`}>
+                        🌙 {n.tonight ? `Sleep · ${hrs}` : "Sleep"}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
 
               {/* Blocks */}
               {blocksPerCol[col].map(({ o, top, bottom, cutTop, cutBottom, realStart: absStart }) => {

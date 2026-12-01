@@ -12,6 +12,7 @@ import { useCalendarData } from "@/components/calendar/useCalendarData";
 import { alpha, blockNoteOf, browserToday, emitCalendarChanged, noteKeyOf, timeRange } from "@/components/calendar/util";
 import { habitsForOccurrence } from "@/lib/calendar/habitview";
 import { pickFocus } from "@/lib/calendar/focus";
+import { nightNow } from "@/lib/days/night";
 import { tasksForOccurrence, unassignedOn } from "@/lib/calendar/taskview";
 import { formatMinutes } from "@/lib/time";
 import type { CalResult } from "@/lib/calendar/types";
@@ -67,6 +68,19 @@ export default function FocusPanel({ variant }: { variant: "today" | "side" }) {
   if (!data) {
     if (variant === "today") return null;
     return <p className="p-3 text-sm text-muted">{error ?? "Loading…"}</p>;
+  }
+
+  // Sleep time (no sleep block): before the first block of the day, or after tonight's night starts
+  const night = data.today === day ? nightNow(data.occurrences, data.today, "", data.nowMinutes) : null;
+  if (night?.asleep && (!focus || focus.mode === "next")) {
+    if (variant === "today") return null; // Today's "Right now" card says it
+    return (
+      <div className="space-y-1 p-3" style={{ background: "linear-gradient(180deg, rgba(30,27,75,0.18), transparent 70%)" }}>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">🌙 Sleep time</p>
+        <p className="text-sm font-medium">{night.bedAt === null ? `Your day starts at ${formatMinutes(night.wakeAt)}` : "Rest: tomorrow starts with your first block"}</p>
+        <p className="text-sm text-muted">No blocks now. Phone down 📱🚫</p>
+      </div>
+    );
   }
 
   if (!focus) {

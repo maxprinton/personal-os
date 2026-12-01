@@ -32,3 +32,18 @@ export function morningStart(occs: Occ[], date: string) {
 export function nightAfter(occs: Occ[], date: string, nextDate: string): [number, number] {
   return [nightStart(occs, date), 1440 + (morningStart(occs, nextDate) ?? DEFAULT_MORNING)];
 }
+
+/**
+ * Is it sleep time right now? Before today's first block (last night) or after tonight's night starts.
+ * wakeAt = minute of the next first block (on its own day); bedAt = when tonight started (null for last night).
+ */
+export function nightNow(occs: Occ[], today: string, tomorrow: string, nowMin: number) {
+  const firstToday = morningStart(occs, today) ?? DEFAULT_MORNING;
+  if (nowMin < firstToday) return { asleep: true, wakeAt: firstToday, minutesLeft: firstToday - nowMin, bedAt: null as number | null };
+  const start = nightStart(occs, today);
+  if (nowMin >= start) {
+    const wake = morningStart(occs, tomorrow) ?? DEFAULT_MORNING;
+    return { asleep: true, wakeAt: wake, minutesLeft: 1440 - nowMin + wake, bedAt: start };
+  }
+  return { asleep: false, wakeAt: firstToday, minutesLeft: 0, bedAt: start };
+}

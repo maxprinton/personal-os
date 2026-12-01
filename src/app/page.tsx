@@ -40,6 +40,8 @@ import TestsToday from "@/components/backlog/TestsToday";
 import DayPanel from "@/components/days/DayPanel";
 import TemplateMenu from "@/components/days/TemplateMenu";
 import { getDayView } from "@/lib/days/today";
+import { nightNow } from "@/lib/days/night";
+import { getOccurrences } from "@/lib/calendar/model";
 
 export const dynamic = "force-dynamic";
 
@@ -140,7 +142,16 @@ export default async function CommandCenter() {
     else if (!activeEvent) parts.push("planned block");
     detail = parts.join(", ");
   }
-  const focusColor = current?.color ?? null;
+  // Sleep time (no sleep block): before today's first block or after tonight's night starts
+  const night = userId
+    ? nightNow(await getOccurrences(supabase, userId, now.date, addDays(now.date, 1)), now.date, addDays(now.date, 1), now.minutes)
+    : null;
+  if (!current && night?.asleep) {
+    headline = "🌙 Sleep time";
+    const left = night.minutesLeft;
+    detail = `Your day starts at ${formatMinutes(night.wakeAt)} · ${left >= 60 ? `${Math.floor(left / 60)}h ${left % 60}m` : `${left}m`} of sleep left. Phone down 📱🚫`;
+  }
+  const focusColor = current?.color ?? (night?.asleep ? "#312e81" : null);
   const elapsed = current ? Math.min(100, Math.max(0, Math.round(((now.minutes - current.start) / Math.max(1, current.end - current.start)) * 100))) : null;
   const minutesLeft = current ? Math.max(0, current.end - now.minutes) : null;
   const allDay = items.filter((i) => i.allDay);
