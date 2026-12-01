@@ -17,20 +17,29 @@ export type ProjectWeek = {
 export type PlanItem = { project_id: string; name: string; minutes: number };
 
 /** Minutes of finished tasks (by estimate) per project between two local dates (inclusive). */
-async function taskMinutes(sb: SupabaseClient, userId: string, from: string, to: string, tz: string) {
+async function taskMinutes(sb: SupabaseClient, userId: string, from: string, to: string, tz: string, projects: LifeProject[]) {
   const { data, error } = await sb
     .from("tasks")
-    .select("project_id,estimate,completed_at")
+    .select("project_id,estimate,completed_at,occurrence_id")
     .eq("user_id", userId)
     .is("deleted_at", null)
     .eq("status", "completed")
-    .not("project_id", "is", null)
     .gte("completed_at", zonedToUtc(from, "00:00", tz).toISOString())
     .lt("completed_at", zonedToUtc(addDays(to, 1), "00:00", tz).toISOString());
   const out = new Map<string, number>();
   if (error) return out;
-  for (const t of (data ?? []) as { project_id: string; estimate: string | null }[]) {
-    out.set(t.project_id, (out.get(t.project_id) ?? 0) + estimateMinutes(t.estimate));
+  const rows = (data ?? []) as { project_id: string | null; estimate: string | null; occurrence_id: string | null }[];
+  // A task with no project counts for the project linked to the block it was finished in (Counter → business)
+  const linked = new Map(projects.filter((p) => p.counts_block_type_id).map((p) => [p.counts_block_type_id as string, p.id]));
+  const occIds = [...new Set(rows.filter((t) => !t.project_id && t.occurrence_id).map((t) => t.occurrence_id as string))];
+  const blockOf = new Map<string, string>();
+  if (linked.size && occIds.length) {
+    const { data: occ } = await sb.from("block_occurrences").select("id,block_type_id").eq("user_id", userId).in("id", occIds);
+    for (const o of (occ ?? []) as { id: string; block_type_id: string }[]) blockOf.set(o.id, o.block_type_id);
+  }
+  for (const t of rows) {
+    const pid = t.project_id ?? (t.occurrence_id ? linked.get(blockOf.get(t.occurrence_id) ?? "") : undefined);
+    if (pid) out.set(pid, (out.get(pid) ?? 0) + estimateMinutes(t.estimate));
   }
   return out;
 }
@@ -70,7 +79,7 @@ export async function projectWeeks(sb: SupabaseClient, userId: string, date: str
   const from = weekStartOf(date);
   const to = addDays(from, 6);
   const [done, timed, plan, { data: open }] = await Promise.all([
-    taskMinutes(sb, userId, from, to, tz),
+    taskMinutes(sb, userId, from, to, tz, projects),
     timerMinutes(sb, userId, from, to),
     getWeeklyPlan(sb, userId, from),
     sb

@@ -14,6 +14,8 @@ import { applyTemplate, deleteTemplate, saveDayAsTemplate, setWeeklyDefault, wri
 import { errand, fitToday, lateNight, pushTasks, runningLate, tired } from "@/lib/days/replan";
 import { answerHabit, decideTask, finishReview } from "@/lib/days/review";
 import { approveWeek, startTimer, stopTimer, suggestWeek, type PlanItem } from "@/lib/days/projects";
+import { recomputeOccurrenceStatus } from "@/lib/calendar/habits";
+import { nextText, syncSeriesOnToggle } from "@/lib/calendar/series";
 
 async function ctx(opts: { desktopOnly?: boolean } = {}) {
   const mobile = await isMobileRequest();
@@ -296,5 +298,108 @@ export async function setSmarterDays(input: { enabled: boolean }) {
     if (input.enabled && !data?.days_v2_since) values.days_v2_since = c.today;
     const { error } = await c.sb.from("user_settings").update(values).eq("user_id", c.userId);
     return error ? { error: error.message } : { ok: true };
+  });
+}
+
+// ---- Protected items: tick by hand, quick business task (30 Nov 2026) -------------------------------------------
+
+/** Ticks / unticks a protected project item for today by hand (finished tasks still tick it by themselves). */
+export async function toggleProtected(input: { key: string }) {
+  return run(async () => {
+    const c = await ctx();
+    if (!/^p:[0-9a-f-]{36}$/.test(input.key)) return { error: "That item can't be ticked by hand." };
+    const { data } = await c.sb.from("protected_marks").select("item_key").eq("user_id", c.userId).eq("date", c.today).eq("item_key", input.key).maybeSingle();
+    if (data) {
+      const { error } = await c.sb.from("protected_marks").delete().eq("user_id", c.userId).eq("date", c.today).eq("item_key", input.key);
+      return error ? { error: error.message } : { ok: true };
+    }
+    const { error } = await c.sb.from("protected_marks").insert({ user_id: c.userId, date: c.today, item_key: input.key });
+    return error ? { error: error.message } : { ok: true, notice: "Ticked for today." };
+  });
+}
+
+/** Quick task for a project, today. It goes into today's linked block (the Counter for business) when there is one. */
+export async function addProjectTask(input: { projectId: string; title: string; estimate: string }) {
+  return run(async () => {
+    const c = await ctx();
+    const title = (input.title ?? "").trim().slice(0, 300);
+    if (!title) return { error: "Write the task first." };
+    const estimate = input.estimate === "S" || input.estimate === "L" ? input.estimate : "M";
+    const project = (await getProjects(c.sb, c.userId)).find((p) => p.id === input.projectId);
+    if (!project) return { error: "That project no longer exists." };
+    const values: Record<string, unknown> = { user_id: c.userId, title, status: "pending", scheduled_for: c.today, project_id: project.id, estimate };
+    if (project.counts_block_type_id) {
+      const { data: occ } = await c.sb
+        .from("block_occurrences")
+        .select("id,block_type_id")
+        .eq("user_id", c.userId)
+        .eq("date", c.today)
+        .eq("block_type_id", project.counts_block_type_id)
+        .neq("status", "cancelled")
+        .order("start_time")
+        .limit(1);
+      const o = (occ ?? [])[0] as { id: string; block_type_id: string } | undefined;
+      if (o) Object.assign(values, { occurrence_id: o.id, home_block_type_id: o.block_type_id });
+    }
+    const { error } = await c.sb.from("tasks").insert(values);
+    return error ? { error: error.message } : { ok: true, notice: `Added to ${project.name} (${estimate}).` };
+  });
+}
+
+// ---- One block's page (what the phone alarm opens): tick, write, add from the phone too ----------------------
+
+export async function blockHabit(input: { habitId: string; occurrenceId: string; date: string; state: HabitState | null }) {
+  return run(async () => {
+    const c = await ctx();
+    if (!isDate(input.date) || input.date > c.today) return { error: "Only today or earlier days can be ticked." };
+    await answerHabit(c.sb, c.userId, { ...input, today: c.today, source: "web" });
+    return { ok: true };
+  });
+}
+
+export async function blockTask(input: { taskId: string; done: boolean }) {
+  return run(async () => {
+    const c = await ctx();
+    const { data: task } = await c.sb.from("tasks").select("id,occurrence_id").eq("id", input.taskId).eq("user_id", c.userId).is("deleted_at", null).maybeSingle();
+    if (!task) return { error: "That task no longer exists." };
+    const { error } = await c.sb
+      .from("tasks")
+      .update({ status: input.done ? "completed" : "pending", completed_at: input.done ? new Date().toISOString() : null })
+      .eq("id", task.id)
+      .eq("user_id", c.userId);
+    if (error) return { error: error.message };
+    if (task.occurrence_id) await recomputeOccurrenceStatus(c.sb, c.userId, task.occurrence_id as string, c.today);
+    const series = await syncSeriesOnToggle(c.sb, c.userId, c.tz, task.id as string, input.done);
+    return { ok: true, notice: series.next ? `Done. ${nextText(series.next)}` : undefined };
+  });
+}
+
+export async function blockAddTask(input: { occurrenceId: string; title: string }) {
+  return run(async () => {
+    const c = await ctx();
+    const title = (input.title ?? "").trim().slice(0, 300);
+    if (!title) return { error: "Write the task first." };
+    const { data: occ } = await c.sb
+      .from("block_occurrences")
+      .select("id,date,block_type_id,status")
+      .eq("id", input.occurrenceId)
+      .eq("user_id", c.userId)
+      .maybeSingle();
+    if (!occ || occ.status === "cancelled") return { error: "That block is no longer on the calendar." };
+    if ((occ.date as string) < c.today) return { error: "New tasks go on today or later." };
+    // A task added in a block linked to a project (Counter → business) belongs to that project
+    const linked = (await getProjects(c.sb, c.userId)).find((p) => p.counts_block_type_id === occ.block_type_id);
+    const { error } = await c.sb.from("tasks").insert({
+      user_id: c.userId,
+      title,
+      status: "pending",
+      scheduled_for: occ.date,
+      occurrence_id: occ.id,
+      home_block_type_id: occ.block_type_id,
+      ...(linked ? { project_id: linked.id } : {}),
+    });
+    if (error) return { error: error.message };
+    await recomputeOccurrenceStatus(c.sb, c.userId, occ.id as string, c.today);
+    return { ok: true };
   });
 }

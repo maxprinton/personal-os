@@ -4,7 +4,9 @@
 // check, the protected items (with the channel timer and the reward), the night review and the week's project hours.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toggleOccurrenceDone } from "@/app/calendar-actions";
 import {
+  addProjectTask,
   applyDayTemplate,
   moveTasksAway,
   replanTap,
@@ -14,6 +16,7 @@ import {
   switchDay,
   taskDecision,
   timerToggle,
+  toggleProtected,
 } from "@/app/day-actions";
 import { emitCalendarChanged, dayLabel } from "@/components/calendar/util";
 import { formatMinutes } from "@/lib/time";
@@ -201,12 +204,28 @@ export default function DayPanel({ view, readOnly = false }: { view: DayView; re
               const timerHere = it.kind === "minutes" && view.timer?.projectId === it.projectId;
               return (
                 <li key={it.key} className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className={`grid h-5 w-5 place-items-center rounded-full border text-xs ${it.done ? "border-success bg-success-solid text-white" : "border-line-strong"}`}>
-                    {it.done ? "✓" : ""}
-                  </span>
+                  {it.kind === "minutes" ? (
+                    <span className={`grid h-5 w-5 place-items-center rounded-full border text-xs ${it.done ? "border-success bg-success-solid text-white" : "border-line-strong"}`}>
+                      {it.done ? "✓" : ""}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy || (it.kind === "block" && readOnly) || (it.kind === "tasks" && it.done && !it.manual)}
+                      onClick={() =>
+                        run(() => (it.kind === "block" && it.occurrenceId ? toggleOccurrenceDone({ occurrenceId: it.occurrenceId }) : toggleProtected({ key: it.key })))
+                      }
+                      className={`grid h-5 w-5 place-items-center rounded-full border text-xs transition-colors ${it.done ? "border-success bg-success-solid text-white" : "border-line-strong hover:border-success"}`}
+                      title={it.kind === "block" ? "Mark the block done" : it.done && !it.manual ? "Ticked by your finished tasks" : "Tick by hand for today"}
+                      aria-label={`Tick ${it.label}`}
+                    >
+                      {it.done ? "✓" : ""}
+                    </button>
+                  )}
                   <span className={it.done ? "text-muted line-through" : "font-medium"}>{it.label}</span>
                   <span className="text-xs text-faint">{it.detail}</span>
                   {protect.low && it.tiny && <span className="text-xs text-info">5-min version: {it.tiny}</span>}
+                  {it.kind === "tasks" && it.projectId && <QuickTask projectId={it.projectId} busy={busy} run={run} />}
                   {it.kind === "minutes" && it.projectId && (
                     <button type="button" disabled={busy} className={timerHere ? chipOn : chip} onClick={() => run(() => timerToggle({ projectId: it.projectId! }))}>
                       {timerHere && view.timer ? (
@@ -335,5 +354,36 @@ function MovedTask({ task, busy, run }: { task: { id: string; title: string; mov
         </button>
       </div>
     </div>
+  );
+}
+
+function QuickTask({ projectId, busy, run }: { projectId: string; busy: boolean; run: (fn: () => Promise<Res>) => Promise<Res> }) {
+  const [title, setTitle] = useState("");
+  const [est, setEst] = useState("M");
+  const add = async () => {
+    const r = await run(() => addProjectTask({ projectId, title, estimate: est }));
+    if (!r.error) setTitle("");
+  };
+  return (
+    <span className="flex w-full items-center gap-1 pl-7">
+      <input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && title.trim()) add();
+        }}
+        placeholder="+ business task…"
+        className="min-w-0 flex-1 rounded-md border border-line px-2 py-0.5 text-xs"
+        aria-label="New task for this project"
+      />
+      <select value={est} onChange={(e) => setEst(e.target.value)} className="rounded-md border border-line px-1 py-0.5 text-xs" aria-label="Estimate">
+        <option value="S">S 15m</option>
+        <option value="M">M 45m</option>
+        <option value="L">L 90m+</option>
+      </select>
+      <button type="button" disabled={busy || !title.trim()} className={chip} onClick={add}>
+        Add
+      </button>
+    </span>
   );
 }

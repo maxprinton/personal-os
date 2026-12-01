@@ -18,6 +18,8 @@ export type ProtectedItem = {
   kind: "block" | "tasks" | "minutes";
   projectId?: string;
   occurrenceId?: string;
+  /** Ticked by hand today (project items only). */
+  manual?: boolean;
 };
 
 export async function protectedStatus(sb: SupabaseClient, userId: string, date: string, tz: string) {
@@ -45,32 +47,39 @@ export async function protectedStatus(sb: SupabaseClient, userId: string, date: 
   }
   const ruled = projects.filter((p) => p.protect_rule);
   if (ruled.length) {
-    const [{ data }, timed] = await Promise.all([
+    const [{ data }, timed, { data: marks }] = await Promise.all([
+      // Every task finished that day: it counts for a project by its project, or by the block it was in (Counter → business)
       sb
         .from("tasks")
-        .select("project_id,estimate")
+        .select("project_id,estimate,occurrence_id")
         .eq("user_id", userId)
         .is("deleted_at", null)
         .eq("status", "completed")
-        .in("project_id", ruled.map((p) => p.id))
         .gte("completed_at", zonedToUtc(date, "00:00", tz).toISOString())
         .lt("completed_at", zonedToUtc(addDays(date, 1), "00:00", tz).toISOString()),
       timerMinutes(sb, userId, date, date),
+      sb.from("protected_marks").select("item_key").eq("user_id", userId).eq("date", date),
     ]);
-    const finished = (data ?? []) as { project_id: string; estimate: string | null }[];
+    const finished = (data ?? []) as { project_id: string | null; estimate: string | null; occurrence_id: string | null }[];
+    const ticked = new Set(((marks ?? []) as { item_key: string }[]).map((m) => m.item_key));
+    const blockOf = new Map(occs.map((o) => [o.id, o.block_type_id]));
     for (const p of ruled) {
       if (p.protect_rule === "tasks") {
-        const mine = finished.filter((t) => t.project_id === p.id);
+        const mine = finished.filter(
+          (t) => t.project_id === p.id || (!t.project_id && p.counts_block_type_id && t.occurrence_id && blockOf.get(t.occurrence_id) === p.counts_block_type_id)
+        );
         const large = mine.filter((t) => t.estimate === "L").length;
-        const done = low ? mine.length >= 1 : large >= 1 || mine.length >= 3;
+        const byTasks = low ? mine.length >= 1 : large >= 1 || mine.length >= 3;
+        const manual = ticked.has(`p:${p.id}`);
         items.push({
           key: `p:${p.id}`,
           label: low ? `${p.name}: 1 small task` : `${p.name}: 1 large or 3 small tasks`,
           tiny: p.tiny_text,
-          done,
-          detail: large ? `${large} large, ${mine.length - large} other done` : `${mine.length} of 3 done`,
+          done: byTasks || manual,
+          detail: manual && !byTasks ? "Ticked by hand" : large ? `${large} large, ${mine.length - large} other done` : `${mine.length} of 3 done`,
           kind: "tasks",
           projectId: p.id,
+          manual,
         });
       } else {
         const need = low ? 5 : p.protect_minutes ?? 30;

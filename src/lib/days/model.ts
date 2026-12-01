@@ -31,6 +31,8 @@ export type LifeProject = {
   protect_rule: "tasks" | "minutes" | null;
   protect_minutes: number | null;
   tiny_text: string | null;
+  /** Tasks finished inside this block count for the project (Counter → Family business). */
+  counts_block_type_id?: string | null;
 };
 
 export type Estimate = "S" | "M" | "L";
@@ -132,7 +134,7 @@ export function pickTemplate(templates: DayTemplate[], kind: TemplateKind, date:
 export async function getProjects(sb: SupabaseClient, userId: string, opts: { all?: boolean } = {}): Promise<LifeProject[]> {
   let q = sb
     .from("life_projects")
-    .select("id,name,color,rank,weekly_min_minutes,goal,status,protect_rule,protect_minutes,tiny_text")
+    .select("id,name,color,rank,weekly_min_minutes,goal,status,protect_rule,protect_minutes,tiny_text,counts_block_type_id")
     .eq("user_id", userId)
     .is("deleted_at", null);
   if (!opts.all) q = q.eq("status", "active");

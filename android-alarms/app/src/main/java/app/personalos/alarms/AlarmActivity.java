@@ -2,6 +2,7 @@ package app.personalos.alarms;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -412,6 +413,25 @@ public class AlarmActivity extends Activity {
         if (sleptNow) i.putExtra("sleptNow", true);
         if (item != null) item.putInto(i);
         startService(i);
+        // BL-136: "Started" (a block's start) and "Done" / "Partial" (its end) open that block's page in Personal OS.
+        // Not on the wake-up (check-in) or the sleep routine (no phone at bedtime).
+        if (item != null && !item.occurrenceId.isEmpty() && !item.wake && !item.bed
+                && (Answers.STARTED.equals(answer) || Answers.DONE.equals(answer) || Answers.PARTIAL.equals(answer))) {
+            openBlockPage(item);
+        }
+    }
+
+    /** Opens {address}/block/{occurrence} with Android: the installed Personal OS web app takes it when it is there. */
+    private void openBlockPage(AlarmItem item) {
+        String base = Prefs.baseUrl(this);
+        if (base.isEmpty()) return;
+        try {
+            Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(base + "/block/" + item.occurrenceId));
+            v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(v);
+        } catch (Exception ignored) {
+            // No app can open links: the answer was still sent
+        }
     }
 
     // ---- The morning check-in --------------------------------------------------------------------------
