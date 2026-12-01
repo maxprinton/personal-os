@@ -39,6 +39,8 @@ public class AlarmService extends Service {
     static final String ACTION_CHECKIN_START = "app.personalos.alarms.CHECKIN_START";
     /** The check-in was saved: stop the sound. */
     static final String ACTION_CHECKIN_DONE = "app.personalos.alarms.CHECKIN_DONE";
+    /** BL-136: the wake-up puzzle is solved: that moment is the wake-up time, and the alarm stops. */
+    static final String ACTION_WOKE_UP = "app.personalos.alarms.WOKE_UP";
     /** The wake ring whose check-in is open right now (null = none). The alarm screen shows the check-in while set. */
     static volatile AlarmItem checkinItem;
 
@@ -132,10 +134,11 @@ public class AlarmService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_SNOOZE.equals(action)) {
-            // During the check-in the alarm can only be stopped by saving it
+            // During the puzzle the alarm can only be stopped by solving it
             if (checkinItem != null) return START_NOT_STICKY;
             AlarmItem item = AlarmItem.from(intent);
             if (item == null) item = current;
+            if (item != null && item.needsPuzzle()) return START_NOT_STICKY; // BL-136: no snooze on puzzle rings
             // With more rings coming the chain is already the "snooze"; the last ring of a start can be snoozed.
             if (item != null && !item.hasMore() && !item.isEnd()) {
                 Scheduler.snooze(this, item, SNOOZE_MINUTES);
@@ -150,11 +153,8 @@ public class AlarmService extends Service {
             AlarmItem item = AlarmItem.from(intent);
             if (item == null) item = current;
             if (item != null) {
+                // BL-136: "I'm up" opens the puzzle; the wake-up time is saved when it is solved (ACTION_WOKE_UP)
                 checkinItem = item;
-                Answers.answer(this, item, Answers.STARTED); // the wake-up time
-                if (item.wake) StillUp.arm(this, item); // BL-114
-                Prefs.setWokeAt(this, System.currentTimeMillis());
-                Prefs.setCheckinPending(this, item.date);
                 Scheduler.answerChain(this, item); // no more rings: this one keeps sounding instead
                 getSystemService(NotificationManager.class).notify(NOTIF_RING, checkinNotification(item));
                 main.removeCallbacks(autoStop);
@@ -169,6 +169,23 @@ public class AlarmService extends Service {
             }
             return START_NOT_STICKY;
         }
+        if (ACTION_WOKE_UP.equals(action)) {
+            AlarmItem item = checkinItem != null ? checkinItem : AlarmItem.from(intent);
+            if (item != null && item.wake) {
+                Answers.answer(this, item, Answers.STARTED); // the wake-up time
+                StillUp.arm(this, item); // BL-114
+                Prefs.setWokeAt(this, System.currentTimeMillis());
+                if (!Prefs.checkinDone(this, item.date)) Prefs.setCheckinPending(this, item.date);
+            } else if (item != null) {
+                // A puzzle ring of a block (e.g. the end of the nap): its usual answer (Done at an end, Started at a start)
+                Answers.answer(this, item, defaultAnswer(item));
+            }
+            checkinItem = null;
+            main.removeCallbacks(checkinTimeout);
+            getSystemService(NotificationManager.class).cancel(NOTIF_CHECKIN);
+            stopRinging(false);
+            return START_NOT_STICKY;
+        }
         if (ACTION_CHECKIN_DONE.equals(action)) {
             checkinItem = null;
             main.removeCallbacks(checkinTimeout);
@@ -180,6 +197,13 @@ public class AlarmService extends Service {
         AlarmItem item = AlarmItem.from(intent);
         if (item == null) {
             stopSelf();
+            return START_NOT_STICKY;
+        }
+        // BL-136: while a puzzle is open (or a puzzle ring sounds), another block's ring waits 5 min instead of cutting it off
+        AlarmItem holder = checkinItem != null ? checkinItem : (current != null && player != null && current.needsPuzzle() ? current : null);
+        if (holder != null && !holder.chain.equals(item.chain) && !item.needsPuzzle()) {
+            Scheduler.snooze(this, item, 5);
+            RingLog.add(this, RingLog.OK, "Held 5 min while the puzzle is open: " + RingLog.label(item) + ".");
             return START_NOT_STICKY;
         }
         // A new ring while the last one still sounds (a chain every few minutes): start clean
@@ -252,7 +276,7 @@ public class AlarmService extends Service {
         return item.isEnd() ? Answers.DONE : Answers.STARTED;
     }
 
-    /** While the check-in is open: no buttons, tapping opens the check-in. */
+    /** While the wake-up puzzle is open: no buttons, tapping opens it. */
     private Notification checkinNotification(AlarmItem item) {
         Intent screen = new Intent(this, AlarmActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -261,8 +285,8 @@ public class AlarmService extends Service {
                 this, 10, screen, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CHANNEL_RING)
                 .setSmallIcon(R.drawable.ic_alarm_small)
-                .setContentTitle("Morning check-in")
-                .setContentText("Save it to stop the alarm.")
+                .setContentTitle("Wake-up puzzle")
+                .setContentText("Solve it to stop the alarm.")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(true)
@@ -301,8 +325,8 @@ public class AlarmService extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, 31, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         getSystemService(NotificationManager.class).notify(NOTIF_CHECKIN, new Notification.Builder(this, CHANNEL_MISSED)
                 .setSmallIcon(R.drawable.ic_alarm_small)
-                .setContentTitle("Your morning check-in is waiting")
-                .setContentText("Tap to save it. The alarm stopped after 30 minutes.")
+                .setContentTitle("The wake-up puzzle wasn't solved")
+                .setContentText("The alarm stopped after 30 minutes. Tap to open the check-in.")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build());
@@ -386,8 +410,8 @@ public class AlarmService extends Service {
         if (second != null) {
             b.addAction(new Notification.Action.Builder(icon, second, actionPi(ACTION_SNOOZE, item, 11)).build());
         }
-        // A wake ring with a check-in is answered on the alarm screen (the check-in opens there)
-        if (!(item.checkin && !Prefs.checkinDone(this, item.date))) {
+        // The wake ring and puzzle rings are answered on the alarm screen (the puzzle opens there)
+        if (!item.needsPuzzle()) {
             b.addAction(new Notification.Action.Builder(icon, ackLabel(item), answerPi(item, defaultAnswer(item), 13)).build());
         }
         return b.build();
@@ -402,14 +426,15 @@ public class AlarmService extends Service {
     /** The main answer's words: "I'm up" (wake-up), "Start routine" (Sleep), "Started", "Done" (end), "Dismiss" (test). */
     static String ackLabel(AlarmItem item) {
         if (item.occurrenceId.isEmpty()) return "Dismiss";
+        if (item.wake || item.puzzle) return "I'm up";
         if (item.isEnd()) return "Done";
-        if (item.wake) return "I'm up";
         if (item.bed) return "Start routine";
         return "Started";
     }
 
     /** The quiet button: silence (more rings come), snooze (last ring of a start), or none (end of a block). */
     static String secondLabel(AlarmItem item) {
+        if (item.needsPuzzle()) return null; // BL-136: the wake ring and puzzle rings can't be silenced or snoozed
         if (item.hasMore()) {
             return item.every > 0 ? "Silence for " + item.every + " min" : "Silence";
         }

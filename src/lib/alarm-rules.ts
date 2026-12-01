@@ -26,6 +26,8 @@ export type AlarmRing = {
   every: number;
   /** Each repeat starts louder than the one before. */
   louder: boolean;
+  /** BL-136: full-screen ring that can't be silenced or snoozed: only a short math puzzle stops it (e.g. the end of a nap). */
+  puzzle?: boolean;
 };
 
 export const SOUNDS: { id: string; name: string }[] = [
@@ -127,6 +129,8 @@ export function cleanRing(raw: unknown): AlarmRing | null {
     const from = Math.round(r.repeatFrom);
     if (from >= 2 && from <= repeats) out.repeatFrom = from;
   }
+  // BL-136: only on full-screen rings
+  if (r.puzzle === true && out.style === "alarm") out.puzzle = true;
   // BL-112: trimmed, cut to the limit, dropped when empty
   if (typeof r.message === "string") {
     const m = r.message.trim().slice(0, MAX_MESSAGE).trim();

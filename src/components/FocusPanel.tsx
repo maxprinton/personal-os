@@ -8,6 +8,7 @@ import BlockRelatedNotes from "@/components/calendar/BlockRelatedNotes";
 import HabitControls from "@/components/HabitControls";
 import TaskList from "@/components/calendar/TaskList";
 import FocusDayTaps from "@/components/days/FocusDayTaps";
+import StillAwake from "@/components/days/StillAwake";
 import { useCalendarData } from "@/components/calendar/useCalendarData";
 import { alpha, blockNoteOf, browserToday, emitCalendarChanged, noteKeyOf, timeRange } from "@/components/calendar/util";
 import { habitsForOccurrence } from "@/lib/calendar/habitview";
@@ -79,6 +80,7 @@ export default function FocusPanel({ variant }: { variant: "today" | "side" }) {
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">🌙 Sleep time</p>
         <p className="text-sm font-medium">{night.bedAt === null ? `Your day starts at ${formatMinutes(night.wakeAt)}` : "Rest: tomorrow starts with your first block"}</p>
         <p className="text-sm text-muted">No blocks now. Phone down 📱🚫</p>
+        {(night.bedAt !== null || data.nowMinutes < 300) && <StillAwake className="pt-1" />}
       </div>
     );
   }

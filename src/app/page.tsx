@@ -39,6 +39,7 @@ import StepsLine from "@/components/backlog/StepsLine";
 import TestsToday from "@/components/backlog/TestsToday";
 import DayPanel from "@/components/days/DayPanel";
 import TemplateMenu from "@/components/days/TemplateMenu";
+import StillAwake from "@/components/days/StillAwake";
 import { getDayView } from "@/lib/days/today";
 import { nightNow } from "@/lib/days/night";
 import { getOccurrences } from "@/lib/calendar/model";
@@ -202,6 +203,7 @@ export default async function CommandCenter() {
               </p>
               <h2 className="mt-1.5 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{headline}</h2>
               <p className="mt-1 text-muted">{detail}</p>
+              {!current && night?.asleep && (night.bedAt !== null || now.minutes < 300) && <StillAwake className="mt-3" />}
             </div>
             {minutesLeft !== null && (
               <div className="sm:text-right">

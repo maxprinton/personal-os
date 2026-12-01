@@ -197,6 +197,35 @@ final class Prefs {
         sp(c).edit().putString("checkinDone", date).putString("checkinPending", "").apply();
     }
 
+    /** BL-136: this morning from Personal OS (bedtime from any tap, answers so far). "" = not synced yet. */
+    static org.json.JSONObject morning(Context c) {
+        try {
+            return new org.json.JSONObject(sp(c).getString("morning", "{}"));
+        } catch (Exception e) {
+            return new org.json.JSONObject();
+        }
+    }
+
+    static void setMorning(Context c, String json) {
+        sp(c).edit().putString("morning", json == null ? "{}" : json).apply();
+    }
+
+    /** A check-in answer given on this phone for one day (0 / "" = not answered). Keys: mood, energy, sleep, highlight. */
+    static int checkinAnswer(Context c, String date, String key) {
+        if (date == null || !date.equals(sp(c).getString("ciDate", ""))) return 0;
+        return sp(c).getInt("ci_" + key, 0);
+    }
+
+    static String checkinHighlight(Context c, String date) {
+        if (date == null || !date.equals(sp(c).getString("ciDate", ""))) return "";
+        return sp(c).getString("ci_highlight", "");
+    }
+
+    static void setCheckinAnswers(Context c, String date, int mood, int energy, int sleep, String highlight) {
+        sp(c).edit().putString("ciDate", date).putInt("ci_mood", mood).putInt("ci_energy", energy)
+                .putInt("ci_sleep", sleep).putString("ci_highlight", highlight == null ? "" : highlight).apply();
+    }
+
     /** The day whose check-in was started (the alarm said "I'm up") but not saved yet ("" = none). */
     static String checkinPending(Context c) {
         return sp(c).getString("checkinPending", "");

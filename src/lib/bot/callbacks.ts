@@ -91,7 +91,10 @@ async function route(c: Ctx, cq: CallbackQuery, chatId: number, msgId: number | 
     case "df": {
       let note = "";
       if (a === "m" || a === "e") note = await setScale(c, a === "m" ? "mood" : "energy", Number(b), `df ${a} ${b}`);
-      else if (a === "b") note = await setBed(c, null);
+      // "Going to bed now" / "Still awake": you fall asleep about 5 minutes after the last tap (the bedtime moves each time)
+      else if (a === "b" || a === "a") note = await setBed(c, (c.nowMin + 5) % 1440);
+      // Old messages only: "I fell asleep at …" (the morning question was removed)
+      else if (a === "t" && /^\d{1,4}$/.test(b)) note = await setBed(c, Number(b) % 1440);
       else if (a === "w") note = await setWake(c, null);
       else return say("This button has expired.");
       await say(note.slice(0, 190), note.startsWith("That") || note.startsWith("Could"));

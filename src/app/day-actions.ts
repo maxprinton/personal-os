@@ -403,3 +403,15 @@ export async function blockAddTask(input: { occurrenceId: string; title: string 
     return { ok: true };
   });
 }
+
+// ---- "Still awake" (BL-136): you fall asleep about 5 minutes after the last tap ----------------------------------
+
+export async function stillAwake() {
+  return run(async () => {
+    const c = await ctx();
+    const { makeCtx } = await import("@/lib/bot/core");
+    const { setBed } = await import("@/lib/bot/day");
+    const note = await setBed(makeCtx(c.sb, c.userId, 0, c.tz), (c.nowMin + 5) % 1440);
+    return { ok: true, notice: `😴 Still awake noted. ${note.replace(/ Tomorrow say \/woke.*$/, "")}` };
+  });
+}

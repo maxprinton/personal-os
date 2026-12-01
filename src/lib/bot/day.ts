@@ -155,11 +155,11 @@ export async function checkinView(c: Ctx, opts: { evening?: boolean } = {}): Pro
   lines.push(`😊 Mood ${f.mood ?? "—"} · ⚡ Energy ${f.energy ?? "—"} · 😴 Sleep ${slept ? formatDuration(slept) : "—"}`);
   if (f.highlight) lines.push(`✨ ${f.highlight}`);
   lines.push("");
-  lines.push("Tap to log. Highlight: /highlight text · times: /bed 23:30 · /woke 7:15");
+  lines.push("Tap to log. Highlight: /highlight text · times: /bed 23:30 · /woke 7:15 · at night /awake");
   const kb: Kb = [
     ...scaleRows("m", "😊"),
     ...scaleRows("e", "⚡"),
-    [btn("🛏 Going to bed now", "df:b"), btn("☀️ Woke up now", "df:w")],
+    [btn("🛏 Going to bed now", "df:b"), btn("😴 Still awake", "df:a"), btn("☀️ Woke up now", "df:w")],
   ];
   return { text: lines.join("\n"), kb };
 }

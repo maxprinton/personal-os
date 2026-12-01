@@ -52,6 +52,8 @@ export type PhoneAlarm = {
   bed: boolean;
   /** Wake ring of a day whose check-in (mood, energy, sleep quality) is not done yet: it rings until it is. */
   checkin: boolean;
+  /** BL-136: no Silence / Snooze, a math puzzle stops it (the wake ring always has one too). */
+  puzzle: boolean;
   /** Habits and tasks with their ids, so they can be ticked on the alarm. */
   habitItems: { id: string; name: string }[];
   taskItems: { id: string; title: string }[];
@@ -156,6 +158,7 @@ export function buildAlarms(args: {
           // The bedtime ring: the start of an overnight block, or of the day's last block ("Wind down", BL-136)
           bed: r.anchor === "start" && (end < start || Boolean(t.is_bedtime)),
           checkin: false,
+          puzzle: r.puzzle === true,
           habitItems: args.habitItems?.get(o.id) ?? [],
           taskItems: args.taskItems?.get(o.id) ?? [],
         });
@@ -219,6 +222,34 @@ async function checkinDays(sb: SupabaseClient, userId: string, from: string, to:
     if (r.mood != null && r.energy != null && (r.sleep_quality === undefined || r.sleep_quality != null)) done.add(r.date);
   }
   return done;
+}
+
+/**
+ * This morning for the phone's wake-up screen: last night's bedtime (from any tap: alarm, Today, Telegram),
+ * the wake-up time, and the check-in answers given so far (so blank ones come back with the rest filled in).
+ */
+export async function loadMorning(sb: SupabaseClient, userId: string, timezone: string) {
+  const today = localNow(timezone).date;
+  const yesterday = addDays(today, -1);
+  const { data } = await sb
+    .from("daily_facts")
+    .select("date,bedtime,wake_at,mood,energy,sleep_quality,highlight")
+    .eq("user_id", userId)
+    .in("date", [today, yesterday]);
+  const rows = (data ?? []) as { date: string; bedtime: string | null; wake_at: string | null; mood: number | null; energy: number | null; sleep_quality: number | null; highlight: string | null }[];
+  const t = rows.find((r) => r.date === today);
+  const y = rows.find((r) => r.date === yesterday);
+  const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 0);
+  return {
+    date: today,
+    bedtimeMs: ms(t?.bedtime),
+    wakeMs: ms(t?.wake_at),
+    mood: t?.mood ?? 0,
+    energy: t?.energy ?? 0,
+    sleepQuality: t?.sleep_quality ?? 0,
+    // Yesterday's highlight lives on yesterday's row
+    highlight: y?.highlight ?? "",
+  };
 }
 
 /** Loads one user's upcoming alarms. Works with the admin client (the phone has no browser session). */

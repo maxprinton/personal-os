@@ -244,9 +244,13 @@ async function applyOne(admin: SupabaseClient, userId: string, tz: string, ev: A
   const local = utcToLocal(new Date(ev.at).toISOString(), tz);
 
   if (ev.kind === "sleep") {
-    // "Going to sleep": the bedtime of the night (on the row of the day you wake up)
+    // "Going to sleep": you fall asleep about 5 min after the tap (on the row of the day you wake up).
+    // The latest tap of the night wins, so a tap that syncs late never moves the bedtime back.
     const slot = sleepSlot(local, null);
-    return setFacts(admin, userId, slot.rowDate, { bedtime: new Date(ev.at).toISOString() });
+    const bed = new Date(ev.at + 5 * 60_000);
+    const { data: row } = await admin.from("daily_facts").select("bedtime").eq("user_id", userId).eq("date", slot.rowDate).maybeSingle();
+    if (row?.bedtime && new Date(row.bedtime as string).getTime() >= bed.getTime()) return null;
+    return setFacts(admin, userId, slot.rowDate, { bedtime: bed.toISOString() });
   }
 
   if (ev.kind === "checkin") {

@@ -75,6 +75,8 @@ final class Sync {
                 list.add(AlarmItem.fromJson(arr.getJSONObject(i)));
             }
             Scheduler.replaceAll(c, list);
+            org.json.JSONObject morning = root.optJSONObject("morning");
+            if (morning != null) Prefs.setMorning(c, morning.toString());
             Prefs.setSync(c, System.currentTimeMillis(), true, list.size() + " alarm(s) set");
             return new Result(true, false, list.size() + " alarm(s) set", list.size());
         } catch (Exception e) {

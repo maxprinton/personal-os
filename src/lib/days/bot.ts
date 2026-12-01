@@ -17,7 +17,7 @@ import { protectedStatus } from "@/lib/days/protect";
 import { approveWeek, getAnchorTypes, planText, runningTimer, startTimer, stopTimer, suggestWeek } from "@/lib/days/projects";
 
 export type DaysCmd =
-  | { kind: "counter" | "covered" | "tired" | "replan" | "review" | "plan" | "timer" | "help" }
+  | { kind: "counter" | "covered" | "tired" | "replan" | "review" | "plan" | "timer" | "help" | "awake" }
   | { kind: "late" | "errand"; minutes: number }
   | { kind: "latenight"; time: string };
 
@@ -35,6 +35,7 @@ export function parseDaysCommand(text: string): DaysCmd | null {
   if (isOneOf(text, ["/plan", "/weekplan", "/plansemana"])) return { kind: "plan" };
   if (isOneOf(text, ["/timer", "/temporizador", "timer"])) return { kind: "timer" };
   if (isOneOf(text, ["/days", "/dias"])) return { kind: "help" };
+  if (isOneOf(text, ["/awake", "/despierto", "still awake", "sigo despierto"])) return { kind: "awake" };
   const late = commandArg(text, ["/late", "/tarde", "running late", "voy tarde"]);
   if (late !== null) return { kind: "late", minutes: mins(late, 30) };
   const er = commandArg(text, ["/errand", "/mandado", "/diligencia"]);
@@ -59,6 +60,7 @@ const HELP = [
   "/replan — check that today's tasks fit, push what doesn't",
   "/night — tonight's review · /plan — this week's priorities",
   "/timer — start/stop the channel timer · /latenight 23:30 — sleep later tonight",
+  "/awake — still awake (you fall asleep about 5 min after your last tap)",
 ].join("\n");
 
 async function switchKind(c: Ctx, kind: TemplateKind) {
@@ -98,6 +100,11 @@ export async function handleDaysCommand(c: Ctx, cmd: DaysCmd): Promise<{ text: s
     case "latenight": {
       const r = await lateNight(c.admin, c.userId, c.today, cmd.time);
       return { text: r.error ?? `🌙 ${r.notice}` };
+    }
+    case "awake": {
+      const { setBed } = await import("@/lib/bot/day");
+      const note = await setBed(c, (c.nowMin + 5) % 1440);
+      return { text: `😴 Still awake noted: you fall asleep about 5 min after your last tap. ${note}`, kb: [[btn("😴 Still awake", "df:a")]] };
     }
     case "timer":
       return timerView(c);
@@ -174,7 +181,13 @@ export async function daysCallback(c: Ctx, parts: string[]): Promise<{ toast: st
       const date = unpackDay(b) ?? c.today;
       const r = await finishReview(c.admin, c.userId, date, c.today, "telegram");
       if (r.error) return { toast: r.error };
-      return { toast: "Review saved.", edit: { text: `🌙 Review of ${date} saved.${r.missed ? ` ${r.missed} not done.` : ""} Good night.`, kb: [] } };
+      return {
+        toast: "Review saved.",
+        edit: {
+          text: `🌙 Review of ${date} saved.${r.missed ? ` ${r.missed} not done.` : ""} Good night. If you are still up later, tap 😴 Still awake.`,
+          kb: [[btn("😴 Still awake", "df:a")]],
+        },
+      };
     }
     case "pa": {
       const week = unpackDay(b);

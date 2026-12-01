@@ -412,11 +412,18 @@ public class MainActivity extends Activity {
     private void drawNow() {
         nowBox.removeAllViews();
         String pending = Prefs.checkinPending(this);
-        if (!pending.isEmpty() && !Prefs.checkinDone(this, pending)) {
+        String todayDate = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        int hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        // BL-136: blank check-in answers wait here (with the rest filled in) until the night
+        org.json.JSONObject morning = Prefs.morning(this);
+        // Answered elsewhere (Telegram) counts too, once the phone has synced
+        boolean answeredElsewhere = pending.equals(morning.optString("date", "")) && morning.optInt("mood", 0) > 0
+                && morning.optInt("energy", 0) > 0 && morning.optInt("sleepQuality", 0) > 0;
+        if (pending.equals(todayDate) && !Prefs.checkinDone(this, pending) && !answeredElsewhere && hourNow < 21) {
             LinearLayout card = Ui.card(this, null);
-            card.addView(Ui.text(this, "Morning check-in", 17, Ui.TEXT, true));
-            card.addView(Ui.text(this, "Not saved yet. It takes 20 seconds.", 14, Ui.MUTED, false));
-            card.addView(Ui.button(this, "Fill in the check-in", true, v -> startActivity(
+            card.addView(Ui.text(this, "Finish your check-in", 17, Ui.TEXT, true));
+            card.addView(Ui.text(this, "Some answers are still blank. What you already answered is filled in.", 14, Ui.MUTED, false));
+            card.addView(Ui.button(this, "Finish check-in", true, v -> startActivity(
                     new Intent(this, AlarmActivity.class).putExtra("checkinOnly", true).putExtra("checkinDate", pending))),
                     Ui.wrap(this, 10));
             nowBox.addView(card, Ui.wrap(this, 12));
@@ -431,7 +438,7 @@ public class MainActivity extends Activity {
                 SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.getDefault());
                 card.addView(Ui.text(this, "Bedtime saved at " + hm.format(new Date(slept)) + ". Good night.", 14, Ui.MUTED, false));
             } else {
-                card.addView(Ui.text(this, "Tap when you go to sleep. It saves your bedtime.", 14, Ui.MUTED, false));
+                card.addView(Ui.text(this, "Tap when you go to sleep. Your bedtime is 5 min after the tap.", 14, Ui.MUTED, false));
                 card.addView(Ui.button(this, "Going to sleep", false, v -> {
                     Answers.sleep(this);
                     NotificationManager nm = getSystemService(NotificationManager.class);

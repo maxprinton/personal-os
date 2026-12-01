@@ -55,6 +55,7 @@ export function buildEventPhoneAlarms(args: {
         wake: false,
         bed: false,
         checkin: false,
+        puzzle: false,
         habitItems: [],
         taskItems: [],
         habits: [],

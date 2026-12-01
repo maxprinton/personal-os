@@ -141,10 +141,10 @@ final class Answers {
         }
     }
 
-    /** "Going to sleep": this moment is the bedtime. */
+    /** "Going to sleep": you fall asleep about 5 min after the tap (the server adds the same 5 min). */
     static void sleep(Context c) {
         try {
-            Prefs.setSleptAt(c, System.currentTimeMillis());
+            Prefs.setSleptAt(c, System.currentTimeMillis() + 5 * 60_000L);
             save(c, base("sleep", null));
         } catch (Exception ignored) {
             // see rang()
@@ -156,9 +156,10 @@ final class Answers {
         try {
             JSONObject o = base("checkin", null);
             o.put("date", date);
-            o.put("mood", mood);
-            o.put("energy", energy);
-            o.put("sleepQuality", sleepQuality);
+            // Blank answers (0) are left out: they come back later with the rest filled in
+            if (mood > 0) o.put("mood", mood);
+            if (energy > 0) o.put("energy", energy);
+            if (sleepQuality > 0) o.put("sleepQuality", sleepQuality);
             if (highlight != null && !highlight.trim().isEmpty()) o.put("highlight", highlight.trim());
             save(c, o);
         } catch (Exception ignored) {

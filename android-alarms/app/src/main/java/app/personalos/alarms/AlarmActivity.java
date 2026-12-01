@@ -30,7 +30,8 @@ import java.util.Locale;
 /**
  * The alarm screen, over the lock screen. Top to bottom: the clock (the one big thing), the block and where
  * this ring is, a checklist you can tick, then the answers: one main button, two quieter choices, and a
- * plain "Silence" line. A wake ring with a check-in turns into the morning check-in, and keeps ringing until saved.
+ * plain "Silence" line. The wake ring has no silence: "I'm up" opens a short math puzzle and the alarm keeps
+ * ringing until it is solved (BL-136); then the morning check-in, where any answer can be left for later.
  */
 public class AlarmActivity extends Activity {
     static volatile AlarmActivity instance;
@@ -42,6 +43,11 @@ public class AlarmActivity extends Activity {
     private EditText highlightField;
     private String checkinDate = "";
     private boolean showingCheckin;
+
+    /** BL-136 wake-up puzzle: the current set and how many are solved in a row (kept across re-draws). */
+    private static Puzzle puzzle;
+    private static int puzzleIdx;
+    private EditText puzzleField;
 
     /** BL-113 fast-tap guard: a Done or Skip tapped before GUARD_MS is a snooze; after GUARD_MAX of them the tap counts for real. */
     private static final long GUARD_MS = 10_000L;
@@ -112,9 +118,9 @@ public class AlarmActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // The check-in can only be left by saving it (the alarm keeps ringing until then)
+        // The puzzle can only be left by solving it (the alarm keeps ringing until then)
         if (showingCheckin && AlarmService.checkinItem != null) {
-            Toast.makeText(this, "Save the check-in to stop the alarm.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Solve the puzzle to stop the alarm.", Toast.LENGTH_SHORT).show();
             return;
         }
         super.onBackPressed();
@@ -130,7 +136,7 @@ public class AlarmActivity extends Activity {
         Intent in = getIntent();
         AlarmItem open = AlarmService.checkinItem;
         if (open != null) {
-            renderCheckin(open.date, true);
+            renderPuzzle(open);
         } else if (in != null && in.getBooleanExtra("checkinOnly", false)) {
             renderCheckin(in.getStringExtra("checkinDate"), false);
         } else {
@@ -296,7 +302,8 @@ public class AlarmActivity extends Activity {
             root.addView(bigButton("Dismiss", v -> sendAnswer(null, Answers.DISMISS, false)), fullHeight(64));
             return;
         }
-        boolean needsCheckin = item.checkin && !Prefs.checkinDone(this, item.date);
+        // BL-136: the wake ring always goes through the puzzle (no silence, no snooze)
+        boolean needsCheckin = item.needsPuzzle();
         String main = AlarmService.ackLabel(item);
         if (needsCheckin) {
             // "I'm up" opens the check-in; the rooster goes on until it is saved
@@ -305,9 +312,10 @@ public class AlarmActivity extends Activity {
                 item.putInto(i);
                 startService(i);
                 AlarmService.checkinItem = item;
-                renderCheckin(item.date, true);
+                puzzle = null;
+                renderPuzzle(item);
             }), fullHeight(64));
-            TextView hint = Ui.text(this, "Then fill in your morning check-in to stop the alarm.", 14, Ui.MUTED, false);
+            TextView hint = Ui.text(this, "Then solve a quick math puzzle to stop the alarm.", 14, Ui.MUTED, false);
             hint.setGravity(Gravity.CENTER);
             hint.setPadding(0, dp(8), 0, 0);
             root.addView(hint, full());
@@ -436,10 +444,136 @@ public class AlarmActivity extends Activity {
 
     // ---- The morning check-in --------------------------------------------------------------------------
 
+    /** BL-136: the wake-up puzzle. 3 easy, 2 medium or 1 harder problem; a wrong answer starts a new set. */
+    private void renderPuzzle(AlarmItem item) {
+        showingCheckin = true;
+        checkinDate = item == null || item.date == null ? "" : item.date;
+        if (puzzle == null) {
+            puzzle = Puzzle.make();
+            puzzleIdx = 0;
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Ui.BG);
+        scroll.setFillViewport(true);
+        LinearLayout root = column();
+        root.setPadding(dp(20), dp(36), dp(20), dp(24));
+        scroll.addView(root);
+
+        root.addView(Ui.text(this, "Wake up 🧠", 30, Ui.TEXT, true));
+        int n = puzzle.answers.length;
+        String what = n == 1 ? "this one" : "these " + n + " in a row";
+        root.addView(Ui.text(this, "Solve " + what + " to stop the alarm. A wrong answer gives you a new set.", 15, Ui.WARN, false));
+
+        LinearLayout card = Ui.card(this, null);
+        card.addView(Ui.text(this, "Problem " + (puzzleIdx + 1) + " of " + n + " · " + puzzle.level, 14, Ui.MUTED, false));
+        String question = puzzle.questions[puzzleIdx];
+        TextView q = Ui.text(this, question + " = ?", 34, Ui.TEXT, true);
+        q.setGravity(Gravity.CENTER);
+        q.setPadding(0, dp(18), 0, dp(18));
+        card.addView(q, full());
+        boolean mixed = (question.contains("×") || question.contains("÷")) && (question.contains("+") || question.contains("−"));
+        if (mixed) {
+            TextView rule = Ui.text(this, "× and ÷ come before + and −.", 13, Ui.MUTED, false);
+            rule.setGravity(Gravity.CENTER);
+            card.addView(rule, full());
+        }
+        puzzleField = Ui.field(this, "Answer", false);
+        puzzleField.setInputType(InputType.TYPE_CLASS_NUMBER);
+        puzzleField.setTextSize(26);
+        puzzleField.setGravity(Gravity.CENTER);
+        puzzleField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        puzzleField.setOnEditorActionListener((v, actionId, ev) -> {
+            checkPuzzle(item);
+            return true;
+        });
+        card.addView(puzzleField, Ui.wrap(this, 12));
+        root.addView(card, Ui.wrap(this, 20));
+
+        Button check = Ui.button(this, "Check", true, v -> checkPuzzle(item));
+        check.setTextSize(19);
+        root.addView(check, withTop(fullHeight(64), 16));
+        setContentView(scroll);
+        puzzleField.requestFocus();
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+    }
+
+    private void checkPuzzle(AlarmItem item) {
+        if (puzzle == null || puzzleField == null) return;
+        String typed = puzzleField.getText().toString().trim();
+        if (typed.isEmpty()) {
+            Toast.makeText(this, "Type your answer first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int value;
+        try {
+            value = Integer.parseInt(typed);
+        } catch (NumberFormatException e) {
+            value = Integer.MIN_VALUE;
+        }
+        if (value != puzzle.answers[puzzleIdx]) {
+            String was = puzzle.questions[puzzleIdx] + " = " + puzzle.answers[puzzleIdx];
+            puzzle = Puzzle.make();
+            puzzleIdx = 0;
+            Toast.makeText(this, "Not quite (" + was + "). New set.", Toast.LENGTH_LONG).show();
+            renderPuzzle(item);
+            return;
+        }
+        puzzleIdx++;
+        if (puzzleIdx < puzzle.answers.length) {
+            renderPuzzle(item);
+            return;
+        }
+        // Solved: the wake-up time is now, and the alarm stops
+        puzzle = null;
+        puzzleIdx = 0;
+        Intent i = new Intent(this, AlarmService.class).setAction(AlarmService.ACTION_WOKE_UP);
+        if (item != null) item.putInto(i);
+        startService(i);
+        if (item != null && !item.wake) {
+            // A puzzle ring of a block (the end of the nap): no check-in
+            Toast.makeText(this, "You're up ✅", Toast.LENGTH_SHORT).show();
+            showingCheckin = false;
+            finish();
+            return;
+        }
+        Prefs.setWokeAt(this, System.currentTimeMillis());
+        Toast.makeText(this, "You're up. Good morning ☀️", Toast.LENGTH_SHORT).show();
+        if (checkinComplete(checkinDate)) {
+            showingCheckin = false;
+            finish();
+            return;
+        }
+        renderCheckin(checkinDate, false);
+    }
+
+    /** This morning from Personal OS, when it is about this day (else empty). */
+    private org.json.JSONObject morningFor(String date) {
+        org.json.JSONObject m = Prefs.morning(this);
+        return date != null && date.equals(m.optString("date", "")) ? m : new org.json.JSONObject();
+    }
+
+    /** A check-in answer for the day: given on this phone, else already in Personal OS (Telegram, earlier), else 0. */
+    private int knownAnswer(String date, String key, String serverKey) {
+        int mine = Prefs.checkinAnswer(this, date, key);
+        return mine > 0 ? mine : morningFor(date).optInt(serverKey, 0);
+    }
+
+    private boolean checkinComplete(String date) {
+        return Prefs.checkinDone(this, date)
+                || (knownAnswer(date, "sleep", "sleepQuality") > 0 && knownAnswer(date, "mood", "mood") > 0
+                && knownAnswer(date, "energy", "energy") > 0);
+    }
+
+    /** The morning check-in. Every answer is optional: what you leave blank comes back later with the rest filled in. */
     private void renderCheckin(String date, final boolean ringing) {
         showingCheckin = true;
         checkinDate = date == null || date.isEmpty() ? new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) : date;
+        if (pickSleep == 0) pickSleep = knownAnswer(checkinDate, "sleep", "sleepQuality");
+        if (pickMood == 0) pickMood = knownAnswer(checkinDate, "mood", "mood");
+        if (pickEnergy == 0) pickEnergy = knownAnswer(checkinDate, "energy", "energy");
         String keptHighlight = highlightField == null ? "" : highlightField.getText().toString();
+        if (keptHighlight.isEmpty()) keptHighlight = Prefs.checkinHighlight(this, checkinDate);
+        if (keptHighlight.isEmpty()) keptHighlight = morningFor(checkinDate).optString("highlight", "");
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
@@ -449,14 +583,11 @@ public class AlarmActivity extends Activity {
         scroll.addView(root);
 
         root.addView(Ui.text(this, "Good morning", 30, Ui.TEXT, true));
-        root.addView(Ui.text(this, ringing ? "Save your check-in to stop the alarm." : "Your morning check-in is waiting.", 15,
-                ringing ? Ui.WARN : Ui.MUTED, false));
-        String sleep = sleepLine();
-        if (!sleep.isEmpty()) {
-            TextView s = Ui.text(this, sleep, 15, Ui.MUTED, false);
-            s.setPadding(0, dp(4), 0, 0);
-            root.addView(s);
-        }
+        // First: last night's bedtime, so you can judge how you feel
+        TextView s = Ui.text(this, sleepLine(), 16, Ui.TEXT, true);
+        s.setPadding(0, dp(6), 0, dp(2));
+        root.addView(s);
+        root.addView(Ui.text(this, "Answer what you want now. Anything left blank waits on the app's home screen.", 14, Ui.MUTED, false));
 
         LinearLayout card = Ui.card(this, null);
         addScale(card, "How did you sleep?", "1 = badly, 5 = great", 5, pickSleep, n -> pickSleep = n);
@@ -472,9 +603,19 @@ public class AlarmActivity extends Activity {
         card.addView(highlightField, Ui.wrap(this, 8));
         root.addView(card, Ui.wrap(this, 20));
 
-        final Button save = Ui.button(this, "Save check-in", true, v -> saveCheckin(ringing));
+        final Button save = Ui.button(this, "Save", true, v -> saveCheckin());
         save.setTextSize(19);
         root.addView(save, withTop(fullHeight(64), 20));
+        TextView later = Ui.text(this, "Later", 16, Ui.MUTED, true);
+        later.setGravity(Gravity.CENTER);
+        later.setMinHeight(dp(48));
+        later.setPadding(0, dp(12), 0, 0);
+        later.setOnClickListener(v -> {
+            if (!checkinComplete(checkinDate)) Prefs.setCheckinPending(this, checkinDate);
+            showingCheckin = false;
+            finish();
+        });
+        root.addView(later, full());
         setContentView(scroll);
     }
 
@@ -521,35 +662,43 @@ public class AlarmActivity extends Activity {
         chip.setTextColor(on ? 0xFFFFFFFF : Ui.TEXT);
     }
 
-    /** "Bedtime 22:40, up at 05:52: 7 h 12 min of sleep", from this phone's own taps. */
+    /** "You went to sleep at 00:45 · up at 06:02: 5 h 17 min of sleep". Personal OS knows every tap; this phone is the backup. */
     private String sleepLine() {
-        long slept = Prefs.sleptAt(this);
-        long woke = Prefs.wokeAt(this);
         long now = System.currentTimeMillis();
+        org.json.JSONObject m = morningFor(checkinDate);
+        long slept = m.optLong("bedtimeMs", 0L);
+        long local = Prefs.sleptAt(this);
+        if (local > 0 && now - local < 18 * 3600_000L && local > slept) slept = local;
+        if (slept > 0 && now - slept > 20 * 3600_000L) slept = 0;
+        long woke = Prefs.wokeAt(this);
+        if (!(woke > 0 && now - woke < 14 * 3600_000L)) woke = m.optLong("wakeMs", 0L);
         SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.getDefault());
-        boolean hasBed = slept > 0 && now - slept < 18 * 3600_000L;
-        boolean hasWake = woke > 0 && now - woke < 6 * 3600_000L;
-        if (hasBed && hasWake && woke > slept) {
+        if (slept <= 0) return "😴 No bedtime saved for last night.";
+        String line = "😴 You went to sleep at " + hm.format(new Date(slept));
+        if (woke > slept) {
             long min = (woke - slept) / 60000;
-            return "Bedtime " + hm.format(new Date(slept)) + ", up at " + hm.format(new Date(woke)) + ": "
-                    + (min / 60) + " h " + (min % 60) + " min of sleep";
+            line += " · up at " + hm.format(new Date(woke)) + ": " + (min / 60) + " h " + (min % 60) + " min of sleep";
         }
-        if (hasWake) return "Up at " + hm.format(new Date(woke)) + ". Bedtime fills in when you tap \"Going to sleep\" at night.";
-        return "";
+        return line;
     }
 
-    private void saveCheckin(boolean ringing) {
-        if (pickSleep == 0 || pickMood == 0 || pickEnergy == 0) {
-            Toast.makeText(this, "Pick sleep, mood and energy first.", Toast.LENGTH_SHORT).show();
+    private void saveCheckin() {
+        String highlight = highlightField == null ? "" : highlightField.getText().toString().trim();
+        if (pickSleep == 0 && pickMood == 0 && pickEnergy == 0 && highlight.isEmpty()) {
+            Toast.makeText(this, "Nothing picked yet. Tap Later to leave it for now.", Toast.LENGTH_SHORT).show();
             return;
         }
-        String highlight = highlightField == null ? "" : highlightField.getText().toString();
         Answers.checkin(this, checkinDate, pickMood, pickEnergy, pickSleep, highlight);
-        Prefs.setCheckinDone(this, checkinDate);
+        Prefs.setCheckinAnswers(this, checkinDate, pickMood, pickEnergy, pickSleep, highlight);
         showingCheckin = false;
-        startService(new Intent(this, AlarmService.class).setAction(AlarmService.ACTION_CHECKIN_DONE));
-        Toast.makeText(this, "Check-in saved. Have a good day.", Toast.LENGTH_SHORT).show();
-        if (!ringing) finish();
+        if (pickSleep > 0 && pickMood > 0 && pickEnergy > 0) {
+            Prefs.setCheckinDone(this, checkinDate);
+            Toast.makeText(this, "Check-in saved. Have a good day.", Toast.LENGTH_SHORT).show();
+        } else {
+            Prefs.setCheckinPending(this, checkinDate);
+            Toast.makeText(this, "Saved. The blank ones wait on the home screen.", Toast.LENGTH_SHORT).show();
+        }
+        finish();
     }
 
     // ---- Small layout helpers ----------------------------------------------------------------------------

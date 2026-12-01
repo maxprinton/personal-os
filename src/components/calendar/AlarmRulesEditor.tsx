@@ -190,6 +190,13 @@ export default function AlarmRulesEditor({
                 )}
               </div>
 
+              {r.style === "alarm" && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={r.puzzle === true} onChange={(e) => patch(i, { puzzle: e.target.checked })} />
+                  Puzzle to stop (no snooze): a short math puzzle, for waking up from a nap
+                </label>
+              )}
+
               {r.repeats > 0 && (
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <label className="flex items-center gap-2">

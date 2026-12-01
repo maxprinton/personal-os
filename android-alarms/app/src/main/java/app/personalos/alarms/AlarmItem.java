@@ -54,6 +54,13 @@ final class AlarmItem {
     boolean bed;
     /** Wake ring whose morning check-in is not done: it keeps ringing until the check-in is saved. */
     boolean checkin;
+    /** BL-136: no Silence / Snooze; a math puzzle stops it (e.g. the end of a nap). */
+    boolean puzzle;
+
+    /** The wake ring and puzzle rings: only the puzzle stops them. */
+    boolean needsPuzzle() {
+        return wake || puzzle;
+    }
     /** JSON lists [{id,name}] / [{id,title}] of the habits and tasks that can be ticked on the alarm. */
     String habitItems = "[]";
     String taskItems = "[]";
@@ -121,6 +128,7 @@ final class AlarmItem {
         a.wake = o.optBoolean("wake", false);
         a.bed = o.optBoolean("bed", false);
         a.checkin = o.optBoolean("checkin", false);
+        a.puzzle = o.optBoolean("puzzle", false);
         JSONArray hi = o.optJSONArray("habitItems");
         a.habitItems = hi != null ? hi.toString() : o.optString("habitItems", "[]");
         JSONArray ti = o.optJSONArray("taskItems");
@@ -189,6 +197,7 @@ final class AlarmItem {
         o.put("wake", wake);
         o.put("bed", bed);
         o.put("checkin", checkin);
+        o.put("puzzle", puzzle);
         o.put("habitItems", habitItems);
         o.put("taskItems", taskItems);
         return o;
@@ -220,6 +229,7 @@ final class AlarmItem {
         i.putExtra("wake", wake);
         i.putExtra("bed", bed);
         i.putExtra("checkin", checkin);
+        i.putExtra("puzzle", puzzle);
         i.putExtra("habitItems", habitItems);
         i.putExtra("taskItems", taskItems);
     }
@@ -252,6 +262,7 @@ final class AlarmItem {
         a.wake = i.getBooleanExtra("wake", false);
         a.bed = i.getBooleanExtra("bed", false);
         a.checkin = i.getBooleanExtra("checkin", false);
+        a.puzzle = i.getBooleanExtra("puzzle", false);
         a.habitItems = nz(i.getStringExtra("habitItems"), "[]");
         a.taskItems = nz(i.getStringExtra("taskItems"), "[]");
         return a;
@@ -270,6 +281,7 @@ final class AlarmItem {
         a.wake = wake;
         a.bed = bed;
         a.checkin = checkin;
+        a.puzzle = puzzle;
         a.habitItems = habitItems;
         a.taskItems = taskItems;
         return a;
