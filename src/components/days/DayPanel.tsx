@@ -223,7 +223,11 @@ export default function DayPanel({ view, readOnly = false }: { view: DayView; re
                     </button>
                   )}
                   <span className={it.done ? "text-muted line-through" : "font-medium"}>{it.label}</span>
-                  <span className="text-xs text-faint">{it.detail}</span>
+                  <span className={`text-xs ${it.rest && !it.done ? "text-info" : "text-faint"}`}>
+                    {it.rest && !it.done ? "💤 " : ""}
+                    {it.detail}
+                  </span>
+                  {it.week && <span className="text-xs text-faint">· {it.week}</span>}
                   {protect.low && it.tiny && <span className="text-xs text-info">5-min version: {it.tiny}</span>}
                   {it.kind === "tasks" && it.projectId && <QuickTask projectId={it.projectId} busy={busy} run={run} />}
                   {it.kind === "minutes" && it.projectId && (

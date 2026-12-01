@@ -36,7 +36,8 @@ export async function getBlockTypes(
     return q.order("name");
   };
   // alarm_minutes_before exists after migration 0057 and alarm_rules after 0058; without them everything works as before
-  let res = await build("id,name,color,deleted_at,alarm_minutes_before,alarm_rules");
+  let res = await build("id,name,color,deleted_at,alarm_minutes_before,alarm_rules,is_bedtime");
+  if (res.error) res = await build("id,name,color,deleted_at,alarm_minutes_before,alarm_rules");
   if (res.error) res = await build("id,name,color,deleted_at,alarm_minutes_before");
   if (res.error) res = await build("id,name,color,deleted_at");
   const data = res.data;
@@ -47,6 +48,7 @@ export async function getBlockTypes(
     ...(t.deleted_at ? { removed: true } : {}),
     ...(t.alarm_minutes_before !== undefined && t.alarm_minutes_before !== null ? { alarm_minutes_before: t.alarm_minutes_before } : {}),
     ...(Array.isArray(t.alarm_rules) ? { alarm_rules: cleanRules(t.alarm_rules) } : {}),
+    ...(t.is_bedtime ? { is_bedtime: true } : {}),
   }));
 }
 

@@ -8,6 +8,7 @@ import { tasksForEvent, tasksForOccurrence } from "@/lib/calendar/taskview";
 import type { CalendarData, CalEvent, Occurrence } from "@/lib/calendar/types";
 import { alpha, blockNoteOf, dayLabel, snap, textOn, timeRange } from "@/components/calendar/util";
 import { resizeOcc, shiftOcc, type Shift } from "@/components/calendar/optimistic";
+import { nightAfter } from "@/lib/days/night";
 
 export type MoveRequest = { id: string; date: string; start: number; end: number; duplicate: boolean; /** Only the end changed (bottom handle) */ resize?: boolean };
 export type TaskDrop = { taskId: string; occurrenceId?: string; eventId?: string; date: string };
@@ -181,6 +182,20 @@ export default function TimeGrid({
           // Paused blocks (shown faded on free days) are drawn first, so blocks added there sit on top
           .sort((x, y) => Number(y.o.status === "free_day") - Number(x.o.status === "free_day"))
       ),
+    [days, data.occurrences, S]
+  );
+
+  // The night (no sleep block): free time after the last block (21:00 or later) until the next morning's first block.
+  // Each column shows the end of last night and the start of tonight as a faint shading.
+  const nightsPerCol = useMemo(
+    () =>
+      days.map((date) => {
+        const prev = addDays(date, -1);
+        const next = addDays(date, 1);
+        const [ya, yb] = nightAfter(data.occurrences, prev, date);
+        const [ta, tb] = nightAfter(data.occurrences, date, next);
+        return [clip(ya - 1440, yb - 1440, S), clip(ta, tb, S)].filter((c): c is NonNullable<ReturnType<typeof clip>> => Boolean(c));
+      }),
     [days, data.occurrences, S]
   );
 
@@ -593,6 +608,21 @@ export default function TimeGrid({
                   style={{ top: ((1440 - S) / 60) * H }}
                 />
               )}
+
+              {/* Sleep: the night is shaded, not a block */}
+              {nightsPerCol[col].map((n, i) => (
+                <div
+                  key={`night-${i}`}
+                  className="pointer-events-none absolute inset-x-0 overflow-hidden"
+                  style={{
+                    top: (n.top / 60) * H,
+                    height: ((n.bottom - n.top) / 60) * H,
+                    background: "color-mix(in srgb, var(--color-info) 9%, transparent)",
+                  }}
+                >
+                  {n.bottom - n.top >= 45 && <span className="block px-1 pt-0.5 text-[10px] text-faint">😴 Sleep</span>}
+                </div>
+              ))}
 
               {/* Blocks */}
               {blocksPerCol[col].map(({ o, top, bottom, cutTop, cutBottom, realStart: absStart }) => {

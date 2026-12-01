@@ -7,6 +7,7 @@ import { getOccurrences } from "@/lib/calendar/model";
 import { findOrCreateBlockType } from "@/lib/calendar/edit";
 import { countMove, rescheduleTarget, TASK_COLS, type TaskDb } from "@/lib/calendar/tasks";
 import { planApply, span } from "@/lib/days/plan";
+import { DEFAULT_MORNING, morningStart, nightAfter } from "@/lib/days/night";
 import { estimateMinutes, getProjects, getTemplates, pickTemplate } from "@/lib/days/model";
 import { applyLoaded, type DaysResult } from "@/lib/days/templates";
 import { getAnchorTypes } from "@/lib/days/projects";
@@ -164,65 +165,45 @@ export async function afterBlockEnded(sb: SupabaseClient, userId: string, date: 
   return `🔁 ${open.length} open task${open.length === 1 ? "" : "s"} left the block that ended${later ? ` (into its next one at ${later.start_time.slice(0, 5)})` : " (unassigned for now)"}. ${fit.notice ?? ""}`.trim();
 }
 
-// ---- Nap and later bedtime ---------------------------------------------------------------------------------------
+// ---- Nap and later bedtime (no sleep block since 1 Dec 2026: the night is free time after the last block) --------
 
-/** The sleep block of a day: an anchor whose name has "sleep" (or the last anchor starting at 20:00 or later). */
-async function sleepOccurrence(sb: SupabaseClient, userId: string, date: string) {
-  const [occs, anchors, { data: types }] = await Promise.all([
+/** Today's bedtime block ("Wind down", flagged is_bedtime): the last block of the day. */
+async function bedtimeOccurrence(sb: SupabaseClient, userId: string, date: string) {
+  const [occs, { data: types }] = await Promise.all([
     getOccurrences(sb, userId, date, date),
-    getAnchorTypes(sb, userId),
-    sb.from("block_types").select("id,name").eq("user_id", userId),
+    sb.from("block_types").select("id").eq("user_id", userId).eq("is_bedtime", true),
   ]);
-  const name = new Map(((types ?? []) as { id: string; name: string }[]).map((t) => [t.id, t.name]));
-  const live = occs.filter((o) => o.date === date && o.status !== "cancelled" && o.status !== "free_day");
+  const ids = new Set(((types ?? []) as { id: string }[]).map((t) => t.id));
   return (
-    live.find((o) => /sleep|dormir/i.test(name.get(o.block_type_id) ?? "")) ??
-    live
-      .filter((o) => anchors.has(o.block_type_id) && timeToMinutes(o.start_time.slice(0, 5)) >= 20 * 60)
-      .sort((a, b) => b.start_time.localeCompare(a.start_time))[0] ??
-    null
+    occs
+      .filter((o) => o.date === date && o.status !== "cancelled" && o.status !== "free_day" && ids.has(o.block_type_id))
+      .sort((a, b) => b.start_time.localeCompare(a.start_time))[0] ?? null
   );
 }
 
-/** Minutes from a bedtime (minutes of `date`) to the first block of the next day. */
-async function sleepUntilFirstBlock(sb: SupabaseClient, userId: string, date: string, bed: number) {
+/** Tonight's night: from the end of the last block (21:00 or later) to tomorrow's first block. */
+export async function sleepTonight(sb: SupabaseClient, userId: string, date: string) {
   const next = addDays(date, 1);
-  const first = (await getOccurrences(sb, userId, next, next))
-    .filter((o) => o.date === next && o.status !== "cancelled" && o.status !== "free_day")
-    .sort((a, b) => a.start_time.localeCompare(b.start_time))[0];
-  if (!first) return null;
-  const wake = timeToMinutes(first.start_time.slice(0, 5)) + 1440;
-  return { minutes: wake - bed, wakeAt: first.start_time.slice(0, 5) };
+  const occs = await getOccurrences(sb, userId, date, next);
+  const [start, end] = nightAfter(occs, date, next);
+  const first = morningStart(occs, next);
+  return { bed: minutesToTime(start), minutes: end - start, wakeAt: minutesToTime(first ?? DEFAULT_MORNING) };
 }
 
-/** "Late night" (after a nap or by choice): tonight's sleep block starts later. Shows the sleep you'll get. */
+/** "Late night" (after a nap or by choice): tonight's Wind down moves so the night starts at `bedtime`. */
 export async function lateNight(sb: SupabaseClient, userId: string, date: string, bedtime: string): Promise<DaysResult> {
-  const occ = await sleepOccurrence(sb, userId, date);
-  if (!occ) return { error: "There is no sleep block tonight to move." };
+  const occ = await bedtimeOccurrence(sb, userId, date);
+  if (!occ) return { error: "There is no Wind down block tonight to move." };
+  const bed = timeToMinutes(bedtime) === 0 ? 1440 : timeToMinutes(bedtime);
   const [s, e] = span(occ);
-  let bed = timeToMinutes(bedtime);
-  if (bed < 12 * 60) bed += 1440; // after midnight
-  if (bed <= s) return { error: `Pick a time after ${occ.start_time.slice(0, 5)} (tonight's sleep block already starts then).` };
-  if (bed >= e - 30) return { error: "That leaves almost no sleep before the block ends." };
+  if (bed < 12 * 60) return { error: "Pick a time before midnight (00:00 at the latest)." };
+  if (bed <= e) return { error: `Pick a time after ${occ.end_time.slice(0, 5)} (tonight already starts then).` };
+  const len = e - s;
   await sb
     .from("block_occurrences")
-    .update({ start_time: minutesToTime(bed), is_override: true })
+    .update({ start_time: minutesToTime(bed - len), end_time: minutesToTime(bed), is_override: true })
     .eq("id", occ.id)
     .eq("user_id", userId);
-  const until = await sleepUntilFirstBlock(sb, userId, date, bed);
-  return {
-    ok: true,
-    notice: until
-      ? `Sleeping at ${formatMinutes(bed % 1440)} gives you ${h(until.minutes)} before your first block (${until.wakeAt}).`
-      : `Tonight's sleep block now starts at ${formatMinutes(bed % 1440)}.`,
-  };
-}
-
-/** For the Today line: how much sleep the current plan gives tonight. */
-export async function sleepTonight(sb: SupabaseClient, userId: string, date: string) {
-  const occ = await sleepOccurrence(sb, userId, date);
-  if (!occ) return null;
-  const bed = timeToMinutes(occ.start_time.slice(0, 5));
-  const until = await sleepUntilFirstBlock(sb, userId, date, bed);
-  return until ? { bed: occ.start_time.slice(0, 5), ...until } : null;
+  const t = await sleepTonight(sb, userId, date);
+  return { ok: true, notice: `Sleeping at ${formatMinutes(bed % 1440)} gives you ${h(t.minutes)} before your first block (${t.wakeAt}).` };
 }

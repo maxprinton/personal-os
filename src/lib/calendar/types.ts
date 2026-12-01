@@ -11,6 +11,8 @@ export type BlockType = {
   alarm_minutes_before?: number | null;
   /** Phone alarm rules (migration 0058): rings anchored to the start/end. null/undefined = use alarm_minutes_before. */
   alarm_rules?: AlarmRing[] | null;
+  /** The last block of the day ("Wind down"): its start ring is the bedtime ring (BL-136, migration 0088). */
+  is_bedtime?: boolean;
 };
 
 /** One weekly slot of a block type. weekday is ISO (1 = Monday). end < start = ends next day. */

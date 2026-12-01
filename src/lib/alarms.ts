@@ -87,7 +87,7 @@ export function noteSnippet(content: string | undefined | null, max = 240) {
  */
 export function buildAlarms(args: {
   occurrences: Pick<Occurrence, "id" | "block_type_id" | "date" | "start_time" | "end_time" | "status">[];
-  types: (Pick<BlockType, "id" | "name"> & { alarm_minutes_before?: number | null; alarm_rules?: unknown })[];
+  types: (Pick<BlockType, "id" | "name"> & { alarm_minutes_before?: number | null; alarm_rules?: unknown; is_bedtime?: boolean })[];
   notes: Map<string, string>;
   /** occurrence id -> habit names / task titles (optional) */
   habits?: Map<string, string[]>;
@@ -153,7 +153,8 @@ export function buildAlarms(args: {
           occurrenceId: o.id,
           blockTypeId: o.block_type_id,
           wake: false,
-          bed: r.anchor === "start" && end < start,
+          // The bedtime ring: the start of an overnight block, or of the day's last block ("Wind down", BL-136)
+          bed: r.anchor === "start" && (end < start || Boolean(t.is_bedtime)),
           checkin: false,
           habitItems: args.habitItems?.get(o.id) ?? [],
           taskItems: args.taskItems?.get(o.id) ?? [],
