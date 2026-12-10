@@ -13,10 +13,10 @@ export const ADJUSTMENT_DESCRIPTION = "Balance adjustment";
 export async function calculatedBalance(sb: SupabaseClient, userId: string, accountId: string) {
   const [s, t, tr] = await Promise.all([
     sb.from("balance_snapshots").select("id,account_id,amount,recorded_at").eq("user_id", userId).eq("account_id", accountId).is("deleted_at", null),
-    sb.from("transactions").select("id,account_id,type,amount,occurred_at").eq("user_id", userId).eq("account_id", accountId).is("deleted_at", null),
+    sb.from("transactions").select("id,account_id,type,amount,occurred_at,balance_at").eq("user_id", userId).eq("account_id", accountId).is("deleted_at", null),
     sb
       .from("transfers")
-      .select("id,from_account_id,to_account_id,amount,occurred_at")
+      .select("id,from_account_id,to_account_id,amount,occurred_at,balance_at")
       .eq("user_id", userId)
       .is("deleted_at", null)
       .or(`from_account_id.eq.${accountId},to_account_id.eq.${accountId}`),

@@ -17,12 +17,12 @@ export async function getFinance(supabase: Supabase, tz: string) {
     supabase.from("balance_snapshots").select("id,account_id,amount,recorded_at").is("deleted_at", null),
     supabase
       .from("transactions")
-      .select("id,account_id,category_id,type,amount,description,occurred_at")
+      .select("id,account_id,category_id,type,amount,description,occurred_at,balance_at")
       .is("deleted_at", null)
       .order("occurred_at", { ascending: false }),
     supabase
       .from("transfers")
-      .select("id,from_account_id,to_account_id,amount,note,occurred_at")
+      .select("id,from_account_id,to_account_id,amount,note,occurred_at,balance_at")
       .is("deleted_at", null)
       .order("occurred_at", { ascending: false }),
   ]);

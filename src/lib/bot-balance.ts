@@ -36,11 +36,11 @@ export async function balanceText(admin: SupabaseClient, userId: string): Promis
     fetchAll<{ id: string; account_id: string; amount: number; recorded_at: string }>((a, b) =>
       admin.from("balance_snapshots").select("id,account_id,amount,recorded_at").eq("user_id", userId).is("deleted_at", null).order("recorded_at").range(a, b)
     ),
-    fetchAll<{ id: string; account_id: string | null; type: "income" | "expense"; amount: number; occurred_at: string }>((a, b) =>
-      admin.from("transactions").select("id,account_id,type,amount,occurred_at").eq("user_id", userId).is("deleted_at", null).order("occurred_at").order("id").range(a, b)
+    fetchAll<{ id: string; account_id: string | null; type: "income" | "expense"; amount: number; occurred_at: string; balance_at: string | null }>((a, b) =>
+      admin.from("transactions").select("id,account_id,type,amount,occurred_at,balance_at").eq("user_id", userId).is("deleted_at", null).order("occurred_at").order("id").range(a, b)
     ),
-    fetchAll<{ id: string; from_account_id: string; to_account_id: string; amount: number; occurred_at: string }>((a, b) =>
-      admin.from("transfers").select("id,from_account_id,to_account_id,amount,occurred_at").eq("user_id", userId).is("deleted_at", null).order("occurred_at").order("id").range(a, b)
+    fetchAll<{ id: string; from_account_id: string; to_account_id: string; amount: number; occurred_at: string; balance_at: string | null }>((a, b) =>
+      admin.from("transfers").select("id,from_account_id,to_account_id,amount,occurred_at,balance_at").eq("user_id", userId).is("deleted_at", null).order("occurred_at").order("id").range(a, b)
     ),
   ]);
 

@@ -2,7 +2,7 @@
 // Rules (user decisions, 15 Nov 2026): transfers are left out; transactions without an account count in income,
 // expense and categories but not in account balances; the open month is "so far" and is compared with the
 // same days of the previous month; nothing is saved, it is always calculated from the data.
-import { signed, type Snapshot, type Transfer, type Txn } from "@/lib/money";
+import { countedAt, signed, type Snapshot, type Transfer, type Txn } from "@/lib/money";
 import { addDays } from "@/lib/time";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -73,10 +73,10 @@ export function balanceBefore(accountId: string, endExclusive: string, d: Pick<S
     .sort((a, b) => (a.recorded_at < b.recorded_at ? 1 : -1))[0];
   const cutoff = latest?.recorded_at ?? null;
   const fromTxns = d.txns
-    .filter((t) => t.account_id === accountId && t.localDate < endExclusive && (!cutoff || t.occurred_at > cutoff))
+    .filter((t) => t.account_id === accountId && t.localDate < endExclusive && (!cutoff || countedAt(t) > cutoff))
     .reduce((s, t) => s + signed(t), 0);
   const moved = d.transfers
-    .filter((t) => t.localDate < endExclusive && (!cutoff || t.occurred_at > cutoff))
+    .filter((t) => t.localDate < endExclusive && (!cutoff || countedAt(t) > cutoff))
     .reduce((s, t) => s + (t.to_account_id === accountId ? t.amount : 0) - (t.from_account_id === accountId ? t.amount : 0), 0);
   return { balance: round2((latest?.amount ?? 0) + fromTxns + moved), noSnapshot: !latest };
 }

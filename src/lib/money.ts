@@ -10,6 +10,8 @@ export type Txn = {
   amount: number;
   description: string | null;
   occurred_at: string; // ISO UTC
+  /** 0089: a backdated entry that was not in the real balance yet counts in the balance from here. */
+  balance_at?: string | null;
   localDate: string; // YYYY-MM-DD in the user's timezone
 };
 export type Transfer = {
@@ -19,6 +21,8 @@ export type Transfer = {
   amount: number;
   note: string | null;
   occurred_at: string; // ISO UTC
+  /** 0089: see Txn.balance_at. */
+  balance_at?: string | null;
   localDate: string;
 };
 export type Snapshot = { id: string; account_id: string; amount: number; recorded_at: string };
@@ -28,6 +32,14 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function formatUSD(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+}
+
+/**
+ * The moment an entry counts in an account's balance: its date, or balance_at when that is later
+ * (a backdated entry that was NOT in the real balance yet, migration 0089). Reports still use occurred_at.
+ */
+export function countedAt(t: { occurred_at: string; balance_at?: string | null }) {
+  return t.balance_at && t.balance_at > t.occurred_at ? t.balance_at : t.occurred_at;
 }
 
 /** Signed value of a transaction: income +, expense -. */
@@ -45,10 +57,10 @@ export function accountBalance(accountId: string, snapshots: Snapshot[], txns: T
     .sort((a, b) => (a.recorded_at < b.recorded_at ? 1 : -1))[0];
   const cutoff = latest?.recorded_at ?? null;
   const delta = txns
-    .filter((t) => t.account_id === accountId && (!cutoff || t.occurred_at > cutoff))
+    .filter((t) => t.account_id === accountId && (!cutoff || countedAt(t) > cutoff))
     .reduce((sum, t) => sum + signed(t), 0);
   const moved = transfers
-    .filter((t) => !cutoff || t.occurred_at > cutoff)
+    .filter((t) => !cutoff || countedAt(t) > cutoff)
     .reduce((sum, t) => sum + (t.to_account_id === accountId ? t.amount : 0) - (t.from_account_id === accountId ? t.amount : 0), 0);
   return { balance: round2((latest?.amount ?? 0) + delta + moved), snapshotAt: cutoff };
 }

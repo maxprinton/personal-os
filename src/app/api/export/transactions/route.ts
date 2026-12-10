@@ -41,8 +41,8 @@ export async function GET(req: NextRequest) {
       sb.from("accounts").select("id,name").eq("user_id", user.id).is("deleted_at", null),
       sb.from("categories").select("id,name").eq("user_id", user.id).is("deleted_at", null),
       all<{ id: string; account_id: string; amount: number | string; recorded_at: string }>("balance_snapshots", "id,account_id,amount,recorded_at"),
-      all<Omit<Txn, "localDate">>("transactions", "id,account_id,category_id,type,amount,description,occurred_at"),
-      all<Omit<Transfer, "localDate">>("transfers", "id,from_account_id,to_account_id,amount,note,occurred_at"),
+      all<Omit<Txn, "localDate">>("transactions", "id,account_id,category_id,type,amount,description,occurred_at,balance_at"),
+      all<Omit<Transfer, "localDate">>("transfers", "id,from_account_id,to_account_id,amount,note,occurred_at,balance_at"),
     ]);
     if (acc.error || cat.error) throw new Error((acc.error ?? cat.error)!.message);
     const accounts = (acc.data ?? []) as { id: string; name: string }[];

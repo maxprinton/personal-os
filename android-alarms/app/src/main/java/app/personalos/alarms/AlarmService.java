@@ -183,7 +183,9 @@ public class AlarmService extends Service {
             checkinItem = null;
             main.removeCallbacks(checkinTimeout);
             getSystemService(NotificationManager.class).cancel(NOTIF_CHECKIN);
-            stopRinging(false);
+            // Fix 7 Dec 2026: the screen has already moved on to the check-in (or closed itself after a nap
+            // puzzle). Stopping the sound must NOT close it, or the check-in vanishes before you can fill it.
+            stopRinging(false, false);
             return START_NOT_STICKY;
         }
         if (ACTION_CHECKIN_DONE.equals(action)) {
@@ -532,6 +534,11 @@ public class AlarmService extends Service {
     }
 
     private void stopRinging(boolean missed) {
+        stopRinging(missed, true);
+    }
+
+    /** closeScreen = false: stop the sound but leave the alarm screen open (it shows the check-in next). */
+    private void stopRinging(boolean missed, boolean closeScreen) {
         main.removeCallbacks(autoStop);
         main.removeCallbacks(notifyDone);
         releaseSound();
@@ -548,7 +555,7 @@ public class AlarmService extends Service {
                     .build());
         }
         AlarmActivity open = AlarmActivity.instance;
-        if (open != null) {
+        if (open != null && closeScreen) {
             open.finishAndRemoveTask();
         }
         stopSelf();

@@ -319,6 +319,7 @@ export default async function FinancePage() {
             <TransactionForm
               showSkip={budgetState.kind === "ready"}
               today={today}
+              timezone={timezone}
               categories={categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind }))}
               accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
             />
@@ -359,7 +360,7 @@ export default async function FinancePage() {
                 Moves money from one account to another. It is not income or expense, so monthly totals and budgets do not change.
                 From Telegram: <code>transfer 50 from cash to Pichincha</code>.
               </p>
-              <TransferForm today={today} accounts={accountOpts} />
+              <TransferForm today={today} timezone={timezone} accounts={accountOpts} />
               {transfers.length > 0 && (
                 <ul className="card divide-y divide-line overflow-hidden">
                   {transfers.slice(0, 10).map((t) => (

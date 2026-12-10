@@ -16,7 +16,7 @@ import { parseBlockNoteCmd, parseEventCmd, parseFreeDayCmd, parseMetricCmd, pars
 import { archivedView, recurringView, taskListView } from "@/lib/bot/tasks";
 import { createHabit, resolveDone } from "@/lib/bot/habits";
 import { appendBlockNote, askFreeDay, createEvent, createPaymentTemplate, paymentsView } from "@/lib/bot/calendar";
-import { accounts, askSetBalance, budgetAlert, budgetView, movementsView, setReceipt, unassignedView } from "@/lib/bot/finance";
+import { accounts, askSetBalance, backdatedReply, budgetAlert, budgetView, movementsView, setReceipt, unassignedView } from "@/lib/bot/finance";
 import { habitsView, insightsView, logMetric, metricDefs, metricsView, notesView, searchView, settingsView } from "@/lib/bot/queries";
 import { handleReply } from "@/lib/bot/replies";
 import { askNotes, askQuestion } from "@/lib/bot/ask";
@@ -480,6 +480,10 @@ async function replyCapture(c: Ctx, bmId: string | undefined, run: () => ReturnT
       savedKb.length ? savedKb : null
     );
     if (bmId) await remember(admin, c.userId, chatId, id, "saved", { bm: bmId });
+    if (saved.entityType === "transaction" || saved.entityType === "transfer") {
+      const ask = await backdatedReply(c, saved.entityType, saved.id);
+      if (ask) await send(chatId, ask.text, ask.kb);
+    }
     if (saved.entityType === "transaction") {
       const alert = await budgetAlert(c, saved.id).catch(() => null);
       if (alert) await send(chatId, alert);

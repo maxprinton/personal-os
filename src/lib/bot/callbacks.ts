@@ -16,7 +16,7 @@ import { getSeries, pauseSeries, resumeSeries } from "@/lib/calendar/series";
 import { habitRow, habitTitle, markHabit, markedRow, saveHabit, unmarkHabit } from "@/lib/bot/habits";
 import { blockDoneRow, confirmPay, payMenu, saveFreeDay, skipPay, toggleBlockDone } from "@/lib/bot/calendar";
 import {
-  accountRows, accounts, budgetAlert, deleteTxn, getTxn, receiptOf, restoreTxn, saveBalance, setReceipt, setTxnAccount, txnLabel, txnRow, unassignedView,
+  accountRows, accounts, backdatedReply, budgetAlert, deleteTxn, getTxn, receiptOf, restoreTxn, saveBalance, setReceipt, setTxnAccount, txnLabel, txnRow, unassignedView,
 } from "@/lib/bot/finance";
 import { cycleBefore, generateInsights, insightsView, noteView, setTime, settingsView, timeRows, toggleSetting } from "@/lib/bot/queries";
 import { undoById } from "@/lib/bot/undo";
@@ -25,6 +25,7 @@ import { dayText } from "@/lib/bot-ahead";
 import { backlogCallback } from "@/lib/bot/backlog";
 import { checkinView, focusRow, setBed, setFocus, setScale, setWake, setWorthIt } from "@/lib/bot/day";
 import { daysCallback } from "@/lib/days/bot";
+import { countFromNow } from "@/lib/backdated";
 
 export type CallbackQuery = { id: string; data?: string; message?: { message_id?: number; chat: { id: number }; reply_markup?: unknown } };
 
@@ -297,6 +298,23 @@ async function route(c: Ctx, cq: CallbackQuery, chatId: number, msgId: number | 
     }
 
     // ---- Was it worth it? ---------------------------------------------------------------------------
+    // ---- 0089: backdated entry vs the real balance (bi:n|y:t|r:<id>) ----------------------
+    case "bi": {
+      const entity = b === "r" ? "transfer" : "transaction";
+      const rowId = id(d);
+      if (!rowId) return say("This button has expired.");
+      if (a === "n") {
+        const ok = await countFromNow(c.admin, c.userId, entity, rowId);
+        if (!ok) return say("Could not find it (was it undone?).", true);
+        await say("Counted ✓");
+        if (msgId) await edit(chatId, msgId, `➕ Counted: the balance includes it from now. Its date stays the same in your reports.`, []);
+        return;
+      }
+      await say("OK");
+      if (msgId) await edit(chatId, msgId, `✓ Left as already in the real balance (the balance doesn't change).`, []);
+      return;
+    }
+
     case "wi": {
       const ok = await setWorthIt(c, id(b), a === "y");
       if (!ok) return say("Could not save that.", true);
@@ -540,6 +558,8 @@ async function pickAccount(c: Ctx, cq: CallbackQuery, chatId: number, msgId: num
       const m = await send(chatId, text, undoRow(bm.id));
       await remember(c.admin, c.userId, chatId, m, "saved", { bm: bm.id });
     }
+    const ask = await backdatedReply(c, "transaction", saved.id);
+    if (ask) await send(chatId, ask.text, ask.kb);
     const alert = await budgetAlert(c, saved.id).catch(() => null);
     if (alert) await send(chatId, alert);
   } catch (e) {

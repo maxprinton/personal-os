@@ -15,15 +15,15 @@ async function all<T>(build: (from: number, to: number) => PromiseLike<{ data: T
   return out;
 }
 
-type TxRow = { id: string; account_id: string | null; category_id: string | null; type: "income" | "expense"; amount: number | string; description: string | null; occurred_at: string; worth_it?: boolean | null };
+type TxRow = { id: string; account_id: string | null; category_id: string | null; type: "income" | "expense"; amount: number | string; description: string | null; occurred_at: string; balance_at?: string | null; worth_it?: boolean | null };
 
 export async function loadSummaryData(sb: SupabaseClient, userId: string, tz: string): Promise<SummaryData> {
   const [acc, cat, snaps, tr] = await Promise.all([
     sb.from("accounts").select("id,name").eq("user_id", userId).is("deleted_at", null).order("created_at"),
     sb.from("categories").select("id,name").eq("user_id", userId).is("deleted_at", null),
     sb.from("balance_snapshots").select("id,account_id,amount,recorded_at").eq("user_id", userId).is("deleted_at", null),
-    all<{ id: string; from_account_id: string; to_account_id: string; amount: number | string; note: string | null; occurred_at: string }>((a, b) =>
-      sb.from("transfers").select("id,from_account_id,to_account_id,amount,note,occurred_at").eq("user_id", userId).is("deleted_at", null).order("occurred_at").range(a, b)
+    all<{ id: string; from_account_id: string; to_account_id: string; amount: number | string; note: string | null; occurred_at: string; balance_at: string | null }>((a, b) =>
+      sb.from("transfers").select("id,from_account_id,to_account_id,amount,note,occurred_at,balance_at").eq("user_id", userId).is("deleted_at", null).order("occurred_at").range(a, b)
     ),
   ]);
   // worth_it exists only after migration 0050: try with it, fall back without it
@@ -31,9 +31,9 @@ export async function loadSummaryData(sb: SupabaseClient, userId: string, tz: st
     sb.from("transactions").select(cols).eq("user_id", userId).is("deleted_at", null).order("occurred_at").range(a, b) as unknown as PromiseLike<{ data: TxRow[] | null; error: unknown }>;
   let tx: TxRow[];
   try {
-    tx = await all<TxRow>(txSelect("id,account_id,category_id,type,amount,description,occurred_at,worth_it"));
+    tx = await all<TxRow>(txSelect("id,account_id,category_id,type,amount,description,occurred_at,balance_at,worth_it"));
   } catch {
-    tx = await all<TxRow>(txSelect("id,account_id,category_id,type,amount,description,occurred_at"));
+    tx = await all<TxRow>(txSelect("id,account_id,category_id,type,amount,description,occurred_at,balance_at"));
   }
   return {
     accounts: (acc.data ?? []) as { id: string; name: string }[],
@@ -53,6 +53,7 @@ export async function loadSummaryData(sb: SupabaseClient, userId: string, tz: st
       amount: Number(t.amount),
       description: t.description,
       occurred_at: t.occurred_at,
+      balance_at: t.balance_at ?? null,
       localDate: utcToLocal(t.occurred_at, tz).date,
       worth_it: t.worth_it ?? null,
     })),

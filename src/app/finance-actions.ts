@@ -8,6 +8,7 @@ import type { ActionState } from "@/app/actions";
 import { ADJUSTMENT_CATEGORY, setRealBalance } from "@/lib/balance-adjust";
 import { snapshotDeltas, type SnapshotPrompt } from "@/lib/finance-ledger";
 import { currentPeriodStart } from "@/lib/budget-rollover";
+import { backdatedHits, shortDate, type BackdatedHit } from "@/lib/backdated";
 
 const ACCOUNT_KINDS = ["checking", "savings", "credit_card", "cash", "other"];
 
@@ -23,26 +24,55 @@ function money(v: FormDataEntryValue | null) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
-export async function addTransaction(_prev: ActionState, form: FormData): Promise<ActionState> {
+/**
+ * 0089: a new entry dated before an account's latest real balance would be left out of the balance.
+ * Before saving it, the form asks "was it already in that real balance?" (in_balance = yes / no).
+ */
+export type BackdatedAsk = { day: string; hits: BackdatedHit[] };
+export type FinanceSaveState = ActionState & { ask?: BackdatedAsk };
+
+/** The date and moment of a new entry, plus whether to ask / how to count it. */
+async function newEntryMoment(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  form: FormData,
+  accountIds: (string | null)[]
+): Promise<{ occurred_at: string; balance_at: string | null; ask?: BackdatedAsk }> {
+  const { timezone } = await getSettings(supabase);
+  const today = localNow(timezone).date;
+  // "Oops, it's today" on the question → saved as today
+  const date = form.get("use_today") ? today : String(form.get("date") ?? "") || today;
+  // Today -> now; another day -> noon of that day (keeps it on the right local date)
+  const occurred_at = date === today ? new Date().toISOString() : zonedToUtc(date, "12:00", timezone).toISOString();
+  if (date === today) return { occurred_at, balance_at: null };
+  const userId = (await supabase.auth.getUser()).data.user?.id;
+  if (!userId) return { occurred_at, balance_at: null };
+  const hits = await backdatedHits(supabase, userId, accountIds, occurred_at, timezone);
+  if (hits.length === 0) return { occurred_at, balance_at: null };
+  const answer = String(form.get("in_balance") ?? "");
+  if (answer === "no") return { occurred_at, balance_at: new Date().toISOString() };
+  if (answer === "yes") return { occurred_at, balance_at: null };
+  return { occurred_at, balance_at: null, ask: { day: shortDate(date), hits } };
+}
+
+export async function addTransaction(_prev: FinanceSaveState, form: FormData): Promise<FinanceSaveState> {
   const type = String(form.get("type") ?? "expense") === "income" ? "income" : "expense";
   const amount = money(form.get("amount"));
   if (amount === null || amount <= 0) return { error: "Enter an amount greater than 0." };
 
   const supabase = await createClient();
-  const { timezone } = await getSettings(supabase);
-  const today = localNow(timezone).date;
-  const date = String(form.get("date") ?? "") || today;
-  // Today -> now; another day -> noon of that day (keeps it on the right local date)
-  const occurred_at = date === today ? new Date().toISOString() : zonedToUtc(date, "12:00", timezone).toISOString();
+  const account_id = String(form.get("account_id") ?? "") || null;
+  const when = await newEntryMoment(supabase, form, [account_id]);
+  if (when.ask) return { ask: when.ask, at: Date.now() };
 
   const { data: created, error } = await supabase
     .from("transactions")
     .insert({
       type,
       amount,
-      occurred_at,
+      occurred_at: when.occurred_at,
+      ...(when.balance_at ? { balance_at: when.balance_at } : {}),
       category_id: String(form.get("category_id") ?? "") || null,
-      account_id: String(form.get("account_id") ?? "") || null,
+      account_id,
       description: String(form.get("description") ?? "").trim() || null,
     })
     .select("id")
@@ -195,7 +225,7 @@ export async function renameCategory(id: string, name: string): Promise<{ ok?: b
 }
 
 /** Moves money between two of the user's accounts. Not income or expense. */
-export async function addTransfer(_prev: ActionState, form: FormData): Promise<ActionState> {
+export async function addTransfer(_prev: FinanceSaveState, form: FormData): Promise<FinanceSaveState> {
   const from = String(form.get("from_account_id") ?? "");
   const to = String(form.get("to_account_id") ?? "");
   const amount = money(form.get("amount"));
@@ -204,16 +234,15 @@ export async function addTransfer(_prev: ActionState, form: FormData): Promise<A
   if (amount === null || amount <= 0) return { error: "Enter an amount greater than 0." };
 
   const supabase = await createClient();
-  const { timezone } = await getSettings(supabase);
-  const today = localNow(timezone).date;
-  const date = String(form.get("date") ?? "") || today;
-  const occurred_at = date === today ? new Date().toISOString() : zonedToUtc(date, "12:00", timezone).toISOString();
+  const when = await newEntryMoment(supabase, form, [from, to]);
+  if (when.ask) return { ask: when.ask, at: Date.now() };
 
   const { error } = await supabase.from("transfers").insert({
     from_account_id: from,
     to_account_id: to,
     amount,
-    occurred_at,
+    occurred_at: when.occurred_at,
+    ...(when.balance_at ? { balance_at: when.balance_at } : {}),
     note: String(form.get("note") ?? "").trim() || null,
   });
   if (error) return { error: error.message };
@@ -473,17 +502,18 @@ export async function updateTransactionForAccount(
 ): Promise<ActionState & { prompts?: SnapshotPrompt[] }> {
   const id = String(form.get("id") ?? "");
   const supabase = await createClient();
-  const sel = "type,amount,account_id,occurred_at";
+  const sel = "type,amount,account_id,occurred_at,balance_at";
   const { data: old } = id ? await supabase.from("transactions").select(sel).eq("id", id).is("deleted_at", null).maybeSingle() : { data: null };
   const res = await updateTransaction(_prev, form);
   if (!res.ok || !old) return res;
   const { data: nw } = await supabase.from("transactions").select(sel).eq("id", id).is("deleted_at", null).maybeSingle();
   if (!nw) return res;
-  const norm = (r: { type: unknown; amount: unknown; account_id: unknown; occurred_at: unknown }) => ({
+  const norm = (r: { type: unknown; amount: unknown; account_id: unknown; occurred_at: unknown; balance_at?: unknown }) => ({
     type: (r.type === "income" ? "income" : "expense") as "income" | "expense",
     amount: Number(r.amount),
     account_id: (r.account_id as string | null) ?? null,
     occurred_at: String(r.occurred_at),
+    balance_at: (r.balance_at as string | null) ?? null,
   });
   const before = norm(old);
   const after = norm(nw);

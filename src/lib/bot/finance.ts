@@ -9,6 +9,7 @@ import { fetchAll, usd } from "@/lib/bot/core";
 import { btn, logAction, pk, undoRow, type Btn, type Kb } from "@/lib/bot/tg";
 import { shortDay } from "@/lib/bot/text";
 import { ADJUSTMENT_CATEGORY, ADJUSTMENT_DESCRIPTION, calculatedBalance, setRealBalance } from "@/lib/balance-adjust";
+import { backdatedQuestion } from "@/lib/backdated";
 
 type Reply = { text: string; kb: Kb };
 type Account = { id: string; name: string };
@@ -348,3 +349,14 @@ export async function receiptOf(c: Ctx, txnId: string): Promise<string | null> {
 }
 
 export { txnLabel };
+
+/**
+ * 0089: a just-saved expense, income or transfer dated before an account's real balance is left out of that
+ * balance. Asks "was it already in it?": Count it (bi:n) → counts from now; Already in it (bi:y) → as is.
+ */
+export async function backdatedReply(c: Ctx, entity: "transaction" | "transfer", id: string): Promise<Reply | null> {
+  const q = await backdatedQuestion(c.admin, c.userId, entity, id, c.tz).catch(() => null);
+  if (!q) return null;
+  const key = `${entity === "transfer" ? "r" : "t"}:${pk(id)}`;
+  return { text: q.text, kb: [[btn("➕ Count it now", `bi:n:${key}`), btn("✓ Already in it", `bi:y:${key}`)]] };
+}

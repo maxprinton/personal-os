@@ -4,11 +4,11 @@ import { getSettings } from "@/lib/agenda";
 import { currentUserId } from "@/lib/calendar/model";
 import { localNow } from "@/lib/time";
 import Section from "@/components/ui/Section";
-import { BulkClasses, PendingVideos } from "@/components/WorkBulk";
+import { PendingVideos } from "@/components/WorkBulk";
 import { ExportPanel, NewClassForm, SettingsForm } from "@/components/WorkForms";
 import DriveFolderLink from "@/components/DriveFolderLink";
 import WorkImport from "@/components/WorkImport";
-import WorkTable from "@/components/WorkTable";
+import TeachingClassLists from "@/components/TeachingClassLists";
 import WorkGroups, { type GroupRow, type TeacherRow } from "@/components/WorkGroups";
 import {
   byTime, classEnded, DEFAULT_VIDEO_FOLDER, groupKey, isOrigin, scheduleMap, teacherMap, missingEvidence, DETAIL_HEADERS, detailRows, fmtHours, fmtMoney, isMonthKey, monthBounds, monthKey, monthLabelEn, monthLabelEs,
@@ -89,6 +89,9 @@ export default async function TeachingPage({ searchParams }: { searchParams: Pro
   const months = monthKeys.map((k) => ({ key: k, label: monthLabelEn(k) }));
 
   const sum = summarize(classes, now);
+  // "So far" = classes up to today; the month total also counts the upcoming ones.
+  const soFar = summarize(classes.filter((c) => c.class_date <= now.date), now);
+  const hasUpcoming = classes.some((c) => c.class_date > now.date);
   const folder = settings?.video_folder_url?.trim() || DEFAULT_VIDEO_FOLDER;
   const teacher = settings?.teacher_name ?? "";
   const subRate = Number(settings?.substitute_rate ?? 6);
@@ -132,8 +135,16 @@ export default async function TeachingPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat label="Hours" value={fmtHours(sum.hours)} sub={`${sum.classes} ${sum.classes === 1 ? "class" : "classes"}${sum.cancelled ? ` · ${sum.cancelled} cancelled` : ""}`} />
-          <Stat label="Earned" value={fmtMoney(sum.amount)} sub={monthLabelEs(month)} />
+          <Stat
+            label={hasUpcoming ? "Hours so far" : "Hours"}
+            value={fmtHours(soFar.hours)}
+            sub={`${soFar.classes} ${soFar.classes === 1 ? "class" : "classes"}${soFar.cancelled ? ` · ${soFar.cancelled} cancelled` : ""}${hasUpcoming ? ` · ${fmtHours(sum.hours)} month total` : ""}`}
+          />
+          <Stat
+            label={hasUpcoming ? "Earned so far" : "Earned"}
+            value={fmtMoney(soFar.amount)}
+            sub={hasUpcoming ? `${fmtMoney(sum.amount)} month total` : monthLabelEs(month)}
+          />
           <Stat label="Videos to post" value={String(sum.videosPending)} sub="this month" />
           <Stat label="Not posted (all months)" value={String(toPost.length)} />
         </div>
@@ -151,17 +162,14 @@ export default async function TeachingPage({ searchParams }: { searchParams: Pro
 
       <WorkImport today={now.date} />
 
-      <Section title="Classes" count={classes.length}>
-        {classes.length === 0 ? (
-          <p className="text-sm text-muted">No classes in {monthLabelEn(month)} yet.</p>
-        ) : (
-          <BulkClasses items={[...classes].reverse().map((c) => ({ c, ended: classEnded(c, now) }))} suggestions={suggestions} />
-        )}
-      </Section>
-
-      <Section title="Teacher and video for each class">
-        <WorkTable classes={classes} map={map} people={suggestions.people} />
-      </Section>
+      <TeachingClassLists
+        classes={classes}
+        today={now.date}
+        endedIds={classes.filter((c) => classEnded(c, now)).map((c) => c.id)}
+        map={map}
+        suggestions={suggestions}
+        monthLabel={monthLabelEn(month)}
+      />
 
       <Section title="Excel for the company">
         <ExportPanel

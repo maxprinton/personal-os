@@ -1,7 +1,7 @@
 // BL-101: everything about ONE account in a single list (pure, no database).
 // Transactions, transfers and balance snapshots are merged, newest first. Rows dated before the latest
 // snapshot are flagged: they are already counted inside it (see accountBalance in money.ts).
-import { signed, type Snapshot, type Transfer, type Txn, type TxnType } from "@/lib/money";
+import { countedAt, signed, type Snapshot, type Transfer, type Txn, type TxnType } from "@/lib/money";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -55,7 +55,7 @@ export function buildLedger(accountId: string, snapshots: SnapshotWithDate[], tx
       category_id: t.category_id,
       account_id: t.account_id,
       direction: t.type === "income" ? "in" : "out",
-      beforeSnapshot: cutoff !== null && t.occurred_at <= cutoff,
+      beforeSnapshot: cutoff !== null && countedAt(t) <= cutoff,
     });
   }
   for (const t of transfers) {
@@ -70,7 +70,7 @@ export function buildLedger(accountId: string, snapshots: SnapshotWithDate[], tx
       note: t.note,
       direction: incoming ? "in" : "out",
       otherAccountId: incoming ? t.from_account_id : t.to_account_id,
-      beforeSnapshot: cutoff !== null && t.occurred_at <= cutoff,
+      beforeSnapshot: cutoff !== null && countedAt(t) <= cutoff,
     });
   }
   for (const s of mine) {
@@ -141,7 +141,7 @@ export const LEDGER_LIMITS = [100, 500, 1000] as const;
 
 // ——— Editing a transaction dated before a snapshot ———
 export type SnapshotPrompt = { accountId: string; accountName: string; snapshotId: string; snapshotDate: string; delta: number };
-type TxnLike = { type: TxnType; amount: number; account_id: string | null; occurred_at: string };
+type TxnLike = { type: TxnType; amount: number; account_id: string | null; occurred_at: string; balance_at?: string | null };
 
 /**
  * When a transaction dated at or before an account's latest snapshot is edited, that snapshot no longer matches
@@ -154,7 +154,7 @@ export function snapshotDeltas(before: TxnLike, after: TxnLike, cutoffByAccount:
   const add = (t: TxnLike, sign: 1 | -1) => {
     if (!t.account_id) return;
     const cut = cutoffByAccount.get(t.account_id);
-    if (!cut || t.occurred_at > cut) return;
+    if (!cut || countedAt(t) > cut) return;
     out.set(t.account_id, round2((out.get(t.account_id) ?? 0) + sign * signed(t)));
   };
   add(before, -1);
