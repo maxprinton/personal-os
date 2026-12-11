@@ -85,6 +85,8 @@ export default function Calendar({ variant }: { variant: "dock" | "page" | "pane
   const [progressMode, setProgressMode] = useState<ProgressMode>("sofar");
   const [tint, setTint] = useState(false);
   const [showPaused, setShowPaused] = useState(false);
+  // Teaching events can be hidden for a while (not remembered: every visit starts with them shown)
+  const [hideTeaching, setHideTeaching] = useState(false);
   const [showFocus, setShowFocus] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [dayStart, setDayStart] = useState(0);
@@ -119,10 +121,14 @@ export default function Calendar({ variant }: { variant: "dock" | "page" | "pane
   const fetchTo = dayStart > 0 && view !== "month" ? addDays(to, 1) : to;
   const { data, error, loading, reload, patch, id: calendarId } = useCalendarData(from, fetchTo, mounted);
   // Blocks paused by a free day are hidden (unless asked), so other blocks can be planned there
-  const gridData = useMemo(
-    () => (data && !showPaused ? { ...data, occurrences: data.occurrences.filter((o) => o.status !== "free_day") } : data),
-    [data, showPaused]
-  );
+  const gridData = useMemo(() => {
+    if (!data) return data;
+    let d = data;
+    if (!showPaused) d = { ...d, occurrences: d.occurrences.filter((o) => o.status !== "free_day") };
+    if (hideTeaching) d = { ...d, events: d.events.filter((e) => !e.work_class_id) };
+    return d;
+  }, [data, showPaused, hideTeaching]);
+  const hasTeaching = !!data?.events.some((e) => e.work_class_id);
   // Phones are view-only (the server says so from the browser; small touch screens too, as a backup)
   const [touchPhone, setTouchPhone] = useState(false);
   useEffect(() => {
@@ -441,6 +447,17 @@ export default function Calendar({ variant }: { variant: "dock" | "page" | "pane
                 🌴 Free day
               </button>
             </>
+          )}
+          {(hasTeaching || hideTeaching) && (
+            <button
+              type="button"
+              onClick={() => setHideTeaching((h) => !h)}
+              aria-pressed={hideTeaching}
+              className={`rounded-md border px-2 py-0.5 text-xs whitespace-nowrap ${hideTeaching ? "border-line-strong text-muted line-through" : "border-[#8b5cf6] text-[#8b5cf6]"}`}
+              title={hideTeaching ? "Teaching classes are hidden until you show them or reload the page" : "Hide the Teaching classes for now (their reminders still fire)"}
+            >
+              Teaching
+            </button>
           )}
           <div className="flex overflow-hidden rounded-md border border-edge text-xs">
             {(["day", "week", "month"] as const).map((v) => (

@@ -66,6 +66,8 @@ export type CalEvent = {
   payment_status?: "paid" | "skipped" | null;
   /** This payment's own expected amount ("edit only this one"); null = the series amount. */
   payment_expected_amount?: number | null;
+  /** Set when the event comes from a Teaching class (kept in sync by the database; edit the class, not the event). */
+  work_class_id?: string | null;
 };
 
 export type PaymentTemplate = {

@@ -139,9 +139,17 @@ export default function EventDialog({
       </section>
     ) : null;
 
-  if (readOnly && event) {
+  if ((readOnly || event?.work_class_id) && event) {
     return (
       <Modal title={event.title} onClose={onClose}>
+        {event.work_class_id && (
+          <p className="rounded-md border border-line bg-subtle px-3 py-2 text-xs text-muted">
+            This class comes from Teaching. To change or remove it, edit the class there and the calendar follows.{" "}
+            <a href={`/teaching?month=${event.date.slice(0, 7)}`} className="font-medium text-accent underline">
+              Open Teaching
+            </a>
+          </p>
+        )}
         <p className="text-sm text-muted">
           {event.date}
           {event.end_date !== event.date ? ` → ${event.end_date}` : ""}

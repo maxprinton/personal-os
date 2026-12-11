@@ -4,7 +4,7 @@ import { addDays, utcToLocal } from "@/lib/time";
 import type { CalEvent, EventType } from "@/lib/calendar/types";
 
 export const EVENT_COLS =
-  "id,title,event_type_id,event_date,end_date,start_time,end_time,is_payment,payment_template_id,payment_status,payment_expected_amount";
+  "id,title,event_type_id,event_date,end_date,start_time,end_time,is_payment,payment_template_id,payment_status,payment_expected_amount,work_class_id";
 
 export type EventDbRow = {
   id: string;
@@ -18,6 +18,7 @@ export type EventDbRow = {
   payment_template_id?: string | null;
   payment_status?: "paid" | "skipped" | null;
   payment_expected_amount?: number | string | null;
+  work_class_id?: string | null;
 };
 
 export function toCalEvent(r: EventDbRow, tz: string): CalEvent {
@@ -29,6 +30,7 @@ export function toCalEvent(r: EventDbRow, tz: string): CalEvent {
         payment_expected_amount: r.payment_expected_amount == null ? null : Number(r.payment_expected_amount),
       }
     : {};
+  if (r.work_class_id) Object.assign(pay, { work_class_id: r.work_class_id });
   if (!r.start_time || !r.end_time) {
     return { id: r.id, title: r.title, event_type_id: r.event_type_id, date: r.event_date, end_date: r.end_date, start: null, end: null, ...pay };
   }
