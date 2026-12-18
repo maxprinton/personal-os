@@ -40,7 +40,11 @@ function soFar(u: Urge) {
   if (u.used) parts.push(USED_LABEL[u.used]);
   if (u.trigger) parts.push(u.trigger);
   if (u.mood) parts.push(u.mood);
-  if (u.instead) parts.push(u.instead === "Nothing" ? "Did nothing else" : u.instead);
+  if (u.instead) {
+    // After "Yes" the question was "Did you try anything first?"
+    if (u.used === "yes") parts.push(u.instead === "Nothing" ? "Didn't try anything first" : `Tried first: ${u.instead}`);
+    else parts.push(u.instead === "Nothing" ? "Did nothing else" : u.instead);
+  }
   if (u.helped) parts.push(HELPED_LABEL[u.helped]);
   return parts.join(" · ");
 }
@@ -72,8 +76,15 @@ function nextStep(u: Urge, tz: string): View | null {
   }
   if (!u.trigger) return { text: `${h}\n\nWhat set it off?`, kb: [...pairs(TRIGGERS, "t", p), ...cancelRow(p)] };
   if (!u.mood) return { text: `${h}\n\nHow do you feel right now?`, kb: [...pairs(MOODS, "m", p, 3), ...cancelRow(p)] };
-  if (!u.instead) return { text: `${h}\n\nWhat did you do instead?`, kb: [...pairs(INSTEAD, "i", p), ...cancelRow(p)] };
-  if (u.instead !== "Nothing" && !u.helped) {
+  if (!u.instead) {
+    if (u.used === "yes") {
+      // You used: no "instead" — what you tried before (if anything) shows which alternatives don't hold up
+      const tried = INSTEAD.map((label) => (label === "Nothing" ? "Didn't try anything" : label));
+      return { text: `${h}\n\nDid you try anything first?`, kb: [...pairs(tried, "i", p), ...cancelRow(p)] };
+    }
+    return { text: `${h}\n\nWhat did you do instead?`, kb: [...pairs(INSTEAD, "i", p), ...cancelRow(p)] };
+  }
+  if (u.used !== "yes" && u.instead !== "Nothing" && !u.helped) {
     return {
       text: `${h}\n\nDid it help?`,
       kb: [[btn("Yes", `ug:h:${p}:y`), btn("A bit", `ug:h:${p}:b`), btn("No", `ug:h:${p}:n`)], ...cancelRow(p)],

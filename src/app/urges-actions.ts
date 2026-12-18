@@ -28,7 +28,7 @@ export async function addUrge(_prev: UrgeResult, form: FormData): Promise<UrgeRe
     const used = pick<Used>(form.get("used"), ["yes", "no"]);
     if (!used) return { error: "Say whether you used." };
     const instead = pick(form.get("instead"), INSTEAD);
-    const helped = instead && instead !== "Nothing" ? pick<Helped>(form.get("helped"), Object.keys(HELPED_LABEL) as Helped[]) : null;
+    const helped = used !== "yes" && instead && instead !== "Nothing" ? pick<Helped>(form.get("helped"), Object.keys(HELPED_LABEL) as Helped[]) : null;
     const { timezone } = await getSettings(sb);
     const date = String(form.get("date") ?? "");
     const time = String(form.get("time") ?? "");

@@ -139,7 +139,9 @@ export default async function UrgesPage() {
                   </p>
                   {(u.instead || u.note) && (
                     <p className="text-xs text-muted">
-                      {u.instead && <>{u.instead}{u.helped ? ` (${HELPED_LABEL[u.helped].toLowerCase()})` : ""}</>}
+                      {u.instead && (u.used === "yes"
+                        ? <>{u.instead === "Nothing" ? "Didn't try anything first" : `Tried first: ${u.instead}`}</>
+                        : <>{u.instead}{u.helped ? ` (${HELPED_LABEL[u.helped].toLowerCase()})` : ""}</>)}
                       {u.instead && u.note ? " · " : ""}
                       {u.note}
                     </p>

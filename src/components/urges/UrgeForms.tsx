@@ -54,8 +54,14 @@ export function LogUrgeForm({ today, nowTime }: { today: string; nowTime: string
       <Pick name="used" label="Did you use?" options={[{ v: "no", t: "No" }, { v: "yes", t: "Yes" }]} value={used} onChange={setUsed} />
       <Pick name="trigger" label="What set it off?" options={opts(TRIGGERS)} value={trigger} onChange={setTrigger} />
       <Pick name="mood" label="How did you feel?" options={opts(MOODS)} value={mood} onChange={setMood} />
-      <Pick name="instead" label="What did you do instead?" options={opts(INSTEAD)} value={instead} onChange={setInstead} />
-      {instead && instead !== "Nothing" && (
+      <Pick
+        name="instead"
+        label={used === "yes" ? "Did you try anything first?" : "What did you do instead?"}
+        options={used === "yes" ? INSTEAD.map((v) => ({ v, t: v === "Nothing" ? "Didn't try anything" : v })) : opts(INSTEAD)}
+        value={instead}
+        onChange={setInstead}
+      />
+      {used !== "yes" && instead && instead !== "Nothing" && (
         <Pick name="helped" label="Did it help?" options={[{ v: "yes", t: "Yes" }, { v: "a_bit", t: "A bit" }, { v: "no", t: "No" }]} value={helped} onChange={setHelped} />
       )}
       <div className="grid gap-3 sm:grid-cols-[auto_auto_1fr]">
