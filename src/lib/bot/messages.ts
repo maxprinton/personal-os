@@ -38,6 +38,7 @@ import { W } from "@/lib/bot/words";
 import { applyVocab } from "@/lib/bot/vocab";
 import { inSim, why } from "@/lib/bot/sim/store";
 import { featureForCommand } from "@/lib/bot/sim/why";
+import { parseUrgeCommand, startUrge, urgesView } from "@/lib/urges/bot";
 import { vocabFeatures } from "@/lib/bot/registry";
 import { loadVocab } from "@/lib/bot/vocab-server";
 import { handleDaysCommand, parseDaysCommand } from "@/lib/days/bot";
@@ -187,6 +188,20 @@ export async function handleMessage(admin: SupabaseClient, msg: TgMessage, opts:
   if (question !== null) {
     why("@os → ask your notes (find the notes, read them, answer)");
     await answerNotes(c, question);
+    return;
+  }
+
+  // ---- Urges add-on (BL-141): /urge starts a step-by-step check-in, /urges shows the week ----------------
+  const urgeCmd = parseUrgeCommand(text);
+  if (urgeCmd) {
+    why(urgeCmd.kind === "start" ? "/urge → a step-by-step urge check-in with buttons" : "/urges → this week's urges");
+    try {
+      const r = urgeCmd.kind === "start" ? await startUrge(c) : await urgesView(c);
+      await send(chatId, r.text, r.kb);
+    } catch (e) {
+      console.error("urges command", e);
+      await sendMessage(chatId, "Sorry, that didn't work. Try again.");
+    }
     return;
   }
 

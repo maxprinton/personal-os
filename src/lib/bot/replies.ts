@@ -15,6 +15,7 @@ import { confirmPay } from "@/lib/bot/calendar";
 import { accounts, budgetAlert } from "@/lib/bot/finance";
 import { appendToNote } from "@/lib/bot/queries";
 import { undoLogged, type LogRow } from "@/lib/bot/undo";
+import { addUrgeNote } from "@/lib/urges/bot";
 
 type Reply = { text: string; kb: Kb; extra?: string | null };
 
@@ -54,6 +55,8 @@ export async function handleReply(c: Ctx, replyTo: number, text: string): Promis
       const r = await appendToNote(c, String(p.noteId), answer);
       return { text: r.text, kb: [] };
     }
+    case "urge_note":
+      return { text: await addUrgeNote(c, String(p.id), answer), kb: [] };
     case "saved":
       return correct(c, String(p.bm), answer);
     default:

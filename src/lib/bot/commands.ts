@@ -38,6 +38,8 @@ export const BOT_COMMANDS: BotCommand[] = [
   { command: "habits", description: "Streaks and today's habits" },
   { command: "metrics", description: "Today's metrics" },
   { command: "checkin", description: "Your day at a glance: mood, energy, highlight" },
+  { command: "urge", description: "Log an urge, step by step with buttons" },
+  { command: "urges", description: "This week's urges: count, triggers, what helps" },
   { command: "mood", description: "Mood from 1 to 10: /mood 7" },
   { command: "energy", description: "Energy from 1 to 10: /energy 6" },
   { command: "bed", description: "When you went to bed: /bed 23:30" },

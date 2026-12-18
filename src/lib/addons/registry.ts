@@ -6,12 +6,13 @@
 
 import type { IconName } from "@/components/ui/Icon";
 
-export type AddonType = "work" | "creative" | "learning" | "tools";
+export type AddonType = "work" | "creative" | "learning" | "wellbeing" | "tools";
 
 export const ADDON_TYPES: Record<AddonType, { label: string; hint: string }> = {
   work: { label: "Work & income", hint: "Jobs, clients, hours and pay" },
   creative: { label: "Creative", hint: "Content, videos and publishing" },
   learning: { label: "Learning & goals", hint: "Courses, goals and milestones" },
+  wellbeing: { label: "Wellbeing", hint: "Private check-ins about how you are doing" },
   tools: { label: "Tools", hint: "Utilities and connections to other services" },
 };
 
@@ -85,6 +86,16 @@ export const ADDONS: Addon[] = [
     key: "l",
     keywords: ["templates", "plantillas", "project management", "gestion de proyectos", "charter", "acta", "risk", "riesgos", "wbs", "edt", "gantt", "raci", "scrum", "six sigma", "dmaic", "prince2", "pmbok", "excel", "word", "pdf", "library", "biblioteca"],
     connects: ["Private file storage (your own folder)"],
+  },
+  {
+    id: "urges",
+    name: "Urges",
+    description: "A private log of urges: how strong, whether you used, what set it off and what helps. Log from Telegram with /urge, step by step with buttons, against a weekly limit.",
+    icon: "wave",
+    href: "/urges",
+    type: "wellbeing",
+    keywords: ["urges", "urge", "impulso", "impulsos", "cravings", "check-in", "limit", "limite", "triggers", "wellbeing", "bienestar"],
+    connects: ["Telegram (/urge, /urges, evening check-in)"],
   },
 ];
 

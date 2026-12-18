@@ -254,6 +254,23 @@ export const FEATURES: Feature[] = [
   { id: "mood-energy", group: "see", title: "Mood and energy", words: ["/mood", "/animo", "/energy", "/energia"], summary: "A number from 1 to 10.", how: ["/mood 7 · /energy 6."], examples: [{ text: "/mood 7" }, { text: "/energy 6" }] },
   { id: "sleep-times", group: "see", title: "Bedtime and wake-up", words: ["/bed", "/dormir", "/woke", "/desperte"], summary: "Log when you went to bed and woke up.", how: ["/bed 23:30 · /woke 7:15. Alone = right now."], examples: [{ text: "/bed 23:30" }, { text: "/woke 7:15" }] },
   { id: "highlight", group: "see", title: "Highlight of the day", words: ["/highlight", "/destacado"], summary: "One line about the best thing of your day.", how: ["/highlight shipped the portfolio."], examples: [{ text: "/highlight shipped the portfolio" }] },
+  {
+    id: "urge", group: "save", title: "Log an urge", words: ["/urge", "urge", "/impulso", "impulso"],
+    summary: "Urges add-on: a check-in that asks one thing at a time with buttons, so you always know what to answer.",
+    how: [
+      "Strength 1–10 → did you use? → what set it off → mood → what you did instead → did it help → optional note.",
+      "“Not yet” = the bot checks back 15 minutes later: it passed, I used, or 15 more minutes.",
+      "The note can be typed or a voice note, as a reply to the bot's question.",
+      "Ends with this week's count against your weekly limit (set it on the Urges page).",
+    ],
+    examples: [{ text: "/urge" }],
+  },
+  {
+    id: "urges", group: "see", title: "This week's urges", words: ["/urges", "urges", "/impulsos", "impulsos"],
+    summary: "This week against your weekly limit, your top triggers and which alternatives help.",
+    how: ["Also: an evening check-in at the time you choose on the Urges page (“Any urges today you didn't log?”)."],
+    examples: [{ text: "/urges" }],
+  },
   { id: "review", group: "see", title: "Week review", words: ["/review", "/progress", "/semanal"], canonical: "/review", summary: "This week vs the last one.", how: [], examples: [{ text: "/review" }] },
 
   // ---- Fix & undo ------------------------------------------------------------------------

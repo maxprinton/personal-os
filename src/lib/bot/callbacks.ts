@@ -26,6 +26,7 @@ import { backlogCallback } from "@/lib/bot/backlog";
 import { checkinView, focusRow, setBed, setFocus, setScale, setWake, setWorthIt } from "@/lib/bot/day";
 import { daysCallback } from "@/lib/days/bot";
 import { countFromNow } from "@/lib/backdated";
+import { urgesCallback } from "@/lib/urges/bot";
 
 export type CallbackQuery = { id: string; data?: string; message?: { message_id?: number; chat: { id: number }; reply_markup?: unknown } };
 
@@ -73,6 +74,17 @@ async function route(c: Ctx, cq: CallbackQuery, chatId: number, msgId: number | 
       if (text) {
         await swap(`undo:${data.slice(5)}`, [], text);
         if (replaceRows(kb, `undo:${data.slice(5)}`, [])) await send(chatId, text);
+      }
+      return;
+    }
+
+    // ---- Urges add-on (BL-141): the step-by-step check-in, follow-ups and the evening check-in ---------------
+    case "ug": {
+      const r = await urgesCallback(c, data.split(":"));
+      await say(r.toast);
+      if (r.edit) {
+        if (msgId) await edit(chatId, msgId, r.edit.text, r.edit.kb);
+        else await send(chatId, r.edit.text, r.edit.kb);
       }
       return;
     }

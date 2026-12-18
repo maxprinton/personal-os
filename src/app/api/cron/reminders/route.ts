@@ -46,6 +46,7 @@ import { runBacklogCron, runStepsCron, runTestsCron } from "@/lib/bot/backlog";
 import { runFinanceSummaryCron } from "@/lib/bot/finance-summary";
 import { sendDueNags } from "@/lib/nags/server";
 import { quietBlocks, runDaysCron } from "@/lib/days/bot";
+import { runUrgesCron } from "@/lib/urges/bot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -435,6 +436,15 @@ export async function POST(req: Request) {
       sent += await runFinanceSummaryCron(admin, s, nowFor(s), {
         claim: (userId, kind, ref) => claim(admin, userId, kind, ref),
         deliver: (chatId, text) => send(chatId, text),
+      });
+    } catch {
+      // optional; errors are ignored
+    }
+    try {
+      // 🌊 Urges add-on (BL-141): 15-minute follow-ups and the evening check-in
+      sent += await runUrgesCron(admin, s, nowFor(s), {
+        claim: (userId, kind, ref) => claim(admin, userId, kind, ref),
+        deliver: (chatId, text, kb) => send(chatId, text, kb),
       });
     } catch {
       // optional; errors are ignored
